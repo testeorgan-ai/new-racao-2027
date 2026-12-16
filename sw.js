@@ -1,7 +1,7 @@
 // ============================================================================
 // SERVICE WORKER PWA — CACHE + WEB PUSH NATIVO PARA LEMBRETE DE RECOMPRA
 // ============================================================================
-const CACHE_NAME = "petdelivery-saas-v9";
+const CACHE_NAME = "petdelivery-saas-v10";
 const STATIC_ASSETS = [
   "/",
   "/index.html",
@@ -38,12 +38,14 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(req.url);
 
-  // Nunca interceptar rotas serverless (/api/*), painéis nem domínios externos
+  // Nunca interceptar rotas serverless (/api/*), painéis, landing nem domínios externos
   if (
     url.origin !== self.location.origin ||
     url.pathname.startsWith("/api/") ||
     url.pathname.startsWith("/admin") ||
-    url.pathname.startsWith("/superadmin")
+    url.pathname.startsWith("/superadmin") ||
+    url.pathname.startsWith("/vender") ||
+    url.pathname.startsWith("/planos")
   ) {
     return;
   }

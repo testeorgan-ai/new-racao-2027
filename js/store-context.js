@@ -50,6 +50,36 @@
     }
   }
 
+  function shouldRedirectPlatformRootToLanding() {
+    try {
+      const pathname = String(window.location.pathname || "/");
+      if (pathname !== "/" && pathname !== "/index.html") return false;
+
+      const currentHost = normalizeHostname(window.location.hostname);
+      if (!isPlatformHost(currentHost)) return false;
+
+      if (getExplicitUrlSlug()) return false;
+      if (sanitizeSlug(window.PLATFORM_CONFIG?.defaultStoreSlug || "")) return false;
+
+      const params = new URLSearchParams(window.location.search);
+      const hash = String(window.location.hash || "");
+      if (params.has("p") || params.has("recuperar_senha") || hash.includes("type=recovery")) {
+        return false;
+      }
+
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // Redirecionamento síncrono imediato quando acessar a raiz "/" da plataforma sem ?loja=
+  if (typeof window !== "undefined" && shouldRedirectPlatformRootToLanding()) {
+    try {
+      window.location.replace("/vender");
+    } catch (_) {}
+  }
+
   function getRequestedSlug() {
     const urlSlug = getExplicitUrlSlug();
     if (urlSlug) return urlSlug;
@@ -196,6 +226,13 @@
   }
 
   async function loadActiveStore() {
+    if (shouldRedirectPlatformRootToLanding()) {
+      try {
+        window.location.replace("/vender");
+      } catch (_) {}
+      return { ok: false, reason: "redirecting_landing" };
+    }
+
     const client = window.supabaseClient;
     if (!client) {
       return {
@@ -399,6 +436,7 @@
 
   window.StoreContext = Object.freeze({
     getRequestedSlug,
+    shouldRedirectPlatformRootToLanding,
     getActiveStore: () => activeStore,
     isCustomDomain: () => resolvedViaCustomDomain,
     normalizeHostname,

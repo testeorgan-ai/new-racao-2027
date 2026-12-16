@@ -2221,6 +2221,7 @@
 
     const storeRes = await StoreContext.loadActiveStore();
     if (!storeRes.ok) {
+      if (storeRes.reason === "redirecting_landing") return;
       StoreContext.showStoreNotFoundScreen(storeRes);
       return;
     }
