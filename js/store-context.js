@@ -139,6 +139,21 @@
     };
   }
 
+  function activateStoreRow(row) {
+    activeStore = normalizePublicLojaRow(row);
+    window.MP_PUBLIC_KEY = activeStore.mp_public_key || "";
+
+    try {
+      sessionStorage.setItem(SESSION_SLUG_KEY, activeStore.slug);
+      sessionStorage.setItem(SESSION_LOJA_ID_KEY, activeStore.id);
+    } catch (_) {}
+
+    syncUrlWithSlug(activeStore.slug);
+    applyStoreTheme(activeStore);
+
+    return { ok: true, loja: activeStore };
+  }
+
   async function loadActiveStore() {
     const client = window.supabaseClient;
     if (!client) {
@@ -151,11 +166,42 @@
 
     const slug = getRequestedSlug();
     if (!slug) {
+      const { data: list, error: listErr } = await client
+        .from("lojas_publicas")
+        .select("*")
+        .eq("ativo", true)
+        .order("created_at", { ascending: true })
+        .limit(20);
+
+      if (listErr) {
+        return {
+          ok: false,
+          reason: "db_error",
+          slug: "",
+          message: listErr.message || "Falha ao consultar lojas ativas."
+        };
+      }
+
+      if (Array.isArray(list) && list.length === 1) {
+        return activateStoreRow(list[0]);
+      }
+
+      if (Array.isArray(list) && list.length > 1) {
+        return {
+          ok: false,
+          reason: "missing_slug",
+          slug: "",
+          availableStores: list,
+          message: "Escolha uma das lojas abaixo ou informe o código da loja."
+        };
+      }
+
       return {
         ok: false,
         reason: "missing_slug",
         slug: "",
-        message: "Nenhuma loja foi informada na URL. Utilize o link com ?loja=nome-da-loja."
+        availableStores: [],
+        message: "Nenhuma loja ativa cadastrada ainda. Acesse o Painel Administrativo para criar sua primeira loja."
       };
     }
 
@@ -176,37 +222,46 @@
     }
 
     if (!data) {
+      const { data: fallbackList } = await client
+        .from("lojas_publicas")
+        .select("slug, nome, cidade")
+        .eq("ativo", true)
+        .order("created_at", { ascending: true })
+        .limit(10);
+
       return {
         ok: false,
         reason: "not_found",
         slug,
+        availableStores: Array.isArray(fallbackList) ? fallbackList : [],
         message: `Não encontramos nenhuma loja ativa para o identificador "${slug}".`
       };
     }
 
-    activeStore = normalizePublicLojaRow(data);
-    window.MP_PUBLIC_KEY = activeStore.mp_public_key || "";
-
-    try {
-      sessionStorage.setItem(SESSION_SLUG_KEY, activeStore.slug);
-      sessionStorage.setItem(SESSION_LOJA_ID_KEY, activeStore.id);
-    } catch (_) {}
-
-    syncUrlWithSlug(activeStore.slug);
-    applyStoreTheme(activeStore);
-
-    return { ok: true, loja: activeStore };
+    return activateStoreRow(data);
   }
 
-  function showStoreNotFoundScreen({ reason = "not_found", slug = "", message = "" } = {}) {
+  function showStoreNotFoundScreen({
+    reason = "not_found",
+    slug = "",
+    message = "",
+    availableStores = []
+  } = {}) {
     const mainApp = document.getElementById("storeMainApp");
     const notFoundView = document.getElementById("storeNotFoundView");
     const titleEl = document.getElementById("storeNotFoundTitle");
     const msgEl = document.getElementById("storeNotFoundMessage");
     const slugInput = document.getElementById("storeSlugFinderInput");
+    const listEl = document.getElementById("availableStoresList");
 
-    if (mainApp) mainApp.hidden = true;
-    if (notFoundView) notFoundView.hidden = false;
+    if (mainApp) {
+      mainApp.hidden = true;
+      mainApp.classList.add("hidden");
+    }
+    if (notFoundView) {
+      notFoundView.hidden = false;
+      notFoundView.classList.remove("hidden");
+    }
 
     if (titleEl) {
       titleEl.textContent =
@@ -226,13 +281,44 @@
     if (slugInput && slug) {
       slugInput.value = slug;
     }
+
+    if (listEl) {
+      listEl.innerHTML = "";
+      if (Array.isArray(availableStores) && availableStores.length > 0) {
+        for (const store of availableStores) {
+          if (!store?.slug) continue;
+          const link = document.createElement("a");
+          link.className = "available-store-item";
+          link.href = `/?loja=${encodeURIComponent(store.slug)}`;
+
+          const nameSpan = document.createElement("span");
+          nameSpan.textContent = String(store.nome || store.slug);
+
+          const metaSmall = document.createElement("small");
+          metaSmall.textContent = store.cidade ? String(store.cidade) : `/?loja=${store.slug}`;
+
+          link.appendChild(nameSpan);
+          link.appendChild(metaSmall);
+          listEl.appendChild(link);
+        }
+        listEl.classList.remove("hidden");
+      } else {
+        listEl.classList.add("hidden");
+      }
+    }
   }
 
   function showStoreAppScreen() {
     const mainApp = document.getElementById("storeMainApp");
     const notFoundView = document.getElementById("storeNotFoundView");
-    if (notFoundView) notFoundView.hidden = true;
-    if (mainApp) mainApp.hidden = false;
+    if (notFoundView) {
+      notFoundView.hidden = true;
+      notFoundView.classList.add("hidden");
+    }
+    if (mainApp) {
+      mainApp.hidden = false;
+      mainApp.classList.remove("hidden");
+    }
   }
 
   window.StoreContext = Object.freeze({

@@ -1,7 +1,7 @@
 // ============================================================================
 // SERVICE WORKER PWA — CACHE DO SHELL DA PLATAFORMA MULTI-TENANT
 // ============================================================================
-const CACHE_NAME = "petdelivery-saas-v1";
+const CACHE_NAME = "petdelivery-saas-v2";
 const STATIC_ASSETS = [
   "/",
   "/index.html",
