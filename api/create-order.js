@@ -98,23 +98,73 @@ module.exports = async (req, res) => {
       requestedDelivery === "retirada" && loja.aceita_retirada ? "retirada" : "entrega";
 
     let enderecoEntrega = {};
+    let matchedBairroRow = null;
+    const { supabaseUrl, serviceKey } = getSupabaseConfig();
+
     if (tipoEntrega === "entrega") {
       const rawAddr = body.endereco_entrega && typeof body.endereco_entrega === "object"
         ? body.endereco_entrega
         : {};
       const rua = String(rawAddr.rua || "").trim().slice(0, 140);
       const numero = String(rawAddr.numero || "").trim().slice(0, 30);
-      const bairro = String(rawAddr.bairro || "").trim().slice(0, 100);
+      let bairro = String(rawAddr.bairro || "").trim().slice(0, 100);
+      let bairroId = String(rawAddr.bairro_id || body.bairro_id || "").trim();
       const complemento = String(rawAddr.complemento || "").trim().slice(0, 100);
       const referencia = String(rawAddr.referencia || "").trim().slice(0, 140);
       const cep = String(rawAddr.cep || "").trim().slice(0, 12);
+
+      const useBairros =
+        Boolean(loja.plan_features?.permite_taxa_bairros) &&
+        loja.modo_taxa_entrega === "bairros";
+
+      if (useBairros && supabaseUrl && serviceKey) {
+        const bRes = await fetch(
+          `${supabaseUrl}/rest/v1/bairros_entrega?loja_id=eq.${encodeURIComponent(loja.id)}&ativo=eq.true&select=id,nome,taxa,frete_gratis_acima,tempo_estimado`,
+          {
+            method: "GET",
+            headers: buildSupabaseHeaders(serviceKey, false)
+          }
+        );
+        if (bRes.ok) {
+          const bairrosAtivos = await bRes.json();
+          if (Array.isArray(bairrosAtivos) && bairrosAtivos.length > 0) {
+            const norm = (s) =>
+              String(s || "")
+                .normalize("NFD")
+                .replace(/[\u0300-\u036f]/g, "")
+                .trim()
+                .toLowerCase();
+
+            matchedBairroRow =
+              (isValidUuid(bairroId) && bairrosAtivos.find((b) => b.id === bairroId)) ||
+              bairrosAtivos.find((b) => norm(b.nome) === norm(bairro)) ||
+              null;
+
+            if (!matchedBairroRow) {
+              return res.status(400).json({
+                error: "Selecione um bairro atendido por esta loja para entrega via motoboy."
+              });
+            }
+            bairro = matchedBairroRow.nome;
+            bairroId = matchedBairroRow.id;
+          }
+        }
+      }
 
       if (!rua || !numero || !bairro) {
         return res.status(400).json({
           error: "Preencha Rua, Número e Bairro para entrega via motoboy."
         });
       }
-      enderecoEntrega = { cep, rua, numero, bairro, complemento, referencia };
+      enderecoEntrega = {
+        cep,
+        rua,
+        numero,
+        bairro,
+        ...(isValidUuid(bairroId) ? { bairro_id: bairroId } : {}),
+        complemento,
+        referencia
+      };
     }
 
     // Validação dos itens consultando preço e estoque reais no Supabase
@@ -129,8 +179,6 @@ module.exports = async (req, res) => {
     if (productIds.length === 0) {
       return res.status(400).json({ error: "Nenhum produto válido informado." });
     }
-
-    const { supabaseUrl, serviceKey } = getSupabaseConfig();
 
     // Identifica cliente autenticado (opcional) para alimentar seu histórico
     let clienteUserId = null;
@@ -229,11 +277,12 @@ module.exports = async (req, res) => {
       });
     }
 
-    // Cálculo de entrega local no back-end
+    // Cálculo de entrega local no back-end (fixa ou por bairro)
     const shippingCalc = calculateTenantLocalShipping({
       loja,
       subtotal,
-      tipoEntrega
+      tipoEntrega,
+      bairroRow: matchedBairroRow
     });
 
     // Validação e aplicação de cupom de desconto no back-end (Pro e Enterprise)

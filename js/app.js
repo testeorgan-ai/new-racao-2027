@@ -37,6 +37,8 @@
   // Estado do carrinho & checkout
   let cart = [];
   let deliveryMode = "entrega";
+  let storeNeighborhoods = [];
+  let selectedBairroId = "";
   let checkoutPaymentMethod = "mp_online";
   let activeProtocolo = null;
   let appliedCoupon = null;
@@ -137,7 +139,10 @@
       "checkoutCep",
       "checkoutStreet",
       "checkoutNumber",
+      "checkoutNeighborhoodInputWrap",
       "checkoutNeighborhood",
+      "checkoutNeighborhoodSelectWrap",
+      "checkoutNeighborhoodSelect",
       "checkoutComp",
       "checkoutReference",
       "checkoutNotes",
@@ -944,12 +949,75 @@
     updateCartTotalsUI();
   }
 
+  function normalizeTextCompare(val) {
+    return String(val || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .trim()
+      .toLowerCase();
+  }
+
+  function isStoreUsingNeighborhoods() {
+    return (
+      Boolean(currentLoja?.aceita_taxa_bairros) &&
+      currentLoja?.modo_taxa_entrega === "bairros" &&
+      storeNeighborhoods.length > 0
+    );
+  }
+
+  function getSelectedBairroObj() {
+    if (!isStoreUsingNeighborhoods() || !selectedBairroId) return null;
+    return storeNeighborhoods.find((b) => b.id === selectedBairroId) || null;
+  }
+
+  async function loadStoreNeighborhoods() {
+    storeNeighborhoods = [];
+    selectedBairroId = "";
+    const client = window.supabaseClient;
+    if (!client || !currentLoja?.id || !currentLoja.aceita_taxa_bairros || currentLoja.modo_taxa_entrega !== "bairros") {
+      populateNeighborhoodSelect();
+      return;
+    }
+
+    try {
+      const { data, error } = await client
+        .from("bairros_entrega")
+        .select("id, nome, taxa, frete_gratis_acima, tempo_estimado")
+        .eq("loja_id", currentLoja.id)
+        .eq("ativo", true)
+        .order("nome", { ascending: true });
+
+      if (!error && Array.isArray(data)) {
+        storeNeighborhoods = data;
+      }
+    } catch (_) {}
+
+    populateNeighborhoodSelect();
+    updateCartTotalsUI();
+  }
+
+  function populateNeighborhoodSelect() {
+    if (!dom.checkoutNeighborhoodSelect) return;
+    const options = [`<option value="">Selecione seu bairro...</option>`];
+    for (const b of storeNeighborhoods) {
+      const taxaTxt = Number(b.taxa || 0) > 0 ? formatBRL(b.taxa) : "Grátis";
+      const prazoTxt = b.tempo_estimado ? ` • ${escapeHTML(b.tempo_estimado)}` : "";
+      options.push(
+        `<option value="${escapeHTML(b.id)}">${escapeHTML(b.nome)} — ${taxaTxt}${prazoTxt}</option>`
+      );
+    }
+    dom.checkoutNeighborhoodSelect.innerHTML = options.join("");
+    dom.checkoutNeighborhoodSelect.value = selectedBairroId || "";
+  }
+
   function updateCartTotalsUI() {
     const subtotal = getCartSubtotal();
     const calc = StoreShipping.calculateLocalShipping({
       loja: currentLoja,
       subtotal,
-      tipoEntrega: deliveryMode
+      tipoEntrega: deliveryMode,
+      bairro: getSelectedBairroObj(),
+      bairrosDisponiveis: storeNeighborhoods
     });
 
     let discountAmount = 0;
@@ -980,7 +1048,11 @@
       }
     }
     if (dom.shippingValue) {
-      dom.shippingValue.textContent = calc.freteGratis ? "Grátis" : formatBRL(calc.taxaEntrega);
+      dom.shippingValue.textContent = calc.pendingBairro
+        ? `A partir de ${formatBRL(calc.taxaEntrega)}`
+        : calc.freteGratis
+          ? "Grátis"
+          : formatBRL(calc.taxaEntrega);
     }
     if (dom.totalValue) dom.totalValue.textContent = formatBRL(finalTotal);
 
@@ -1196,14 +1268,18 @@
       card.classList.toggle("is-selected", Boolean(input && input.value === checkoutPaymentMethod));
     });
 
-    // Endereço vs Retirada
+    // Endereço vs Retirada e Modo Bairros
+    const useBairros = isStoreUsingNeighborhoods();
     if (dom.checkoutPickupNotice) dom.checkoutPickupNotice.classList.toggle("hidden", !isPickup);
     if (dom.checkoutAddressFields) dom.checkoutAddressFields.classList.toggle("hidden", isPickup);
+    if (dom.checkoutNeighborhoodInputWrap) dom.checkoutNeighborhoodInputWrap.classList.toggle("hidden", useBairros);
+    if (dom.checkoutNeighborhoodSelectWrap) dom.checkoutNeighborhoodSelectWrap.classList.toggle("hidden", !useBairros);
 
     const addressRequired = !isPickup;
     if (dom.checkoutStreet) dom.checkoutStreet.required = addressRequired;
     if (dom.checkoutNumber) dom.checkoutNumber.required = addressRequired;
-    if (dom.checkoutNeighborhood) dom.checkoutNeighborhood.required = addressRequired;
+    if (dom.checkoutNeighborhood) dom.checkoutNeighborhood.required = addressRequired && !useBairros;
+    if (dom.checkoutNeighborhoodSelect) dom.checkoutNeighborhoodSelect.required = addressRequired && useBairros;
 
     // CPF & E-mail são obrigatórios no Mercado Pago online e opcionais na entrega
     if (dom.custCpf) dom.custCpf.required = isOnline;
@@ -1256,6 +1332,40 @@
     }
   }
 
+  function refreshCheckoutSummaryUI(calcInput = null) {
+    const calc = calcInput || updateCartTotalsUI();
+    if (dom.checkoutSummaryItems) {
+      const itemsRows = cart
+        .map(
+          (i) => `
+          <div class="summary-item-line">
+            <span>${i.quantidade}x ${escapeHTML(i.nome)}${i.variacao_label ? ` (${escapeHTML(i.variacao_label)})` : ""}</span>
+            <strong>${formatBRL(i.preco * i.quantidade)}</strong>
+          </div>`
+        )
+        .join("");
+      const discountRow =
+        calc.discountAmount > 0 && appliedCoupon
+          ? `<div class="summary-item-line"><span>Cupom (${escapeHTML(appliedCoupon.codigo)})</span><strong>- ${formatBRL(calc.discountAmount)}</strong></div>`
+          : "";
+      const deliveryLabel =
+        calc.tipoEntrega === "retirada"
+          ? "Retirada na loja"
+          : calc.bairroSelecionado
+            ? `Motoboy (${escapeHTML(calc.bairroSelecionado.nome)})`
+            : "Entrega Motoboy";
+      const feeText = calc.pendingBairro
+        ? "Selecione o bairro"
+        : calc.freteGratis
+          ? "Grátis"
+          : formatBRL(calc.taxaEntrega);
+      const feeRow = `<div class="summary-item-line"><span>${deliveryLabel}</span><strong>${feeText}</strong></div>`;
+      dom.checkoutSummaryItems.innerHTML = itemsRows + discountRow + feeRow;
+    }
+    if (dom.checkoutFinalTotal) dom.checkoutFinalTotal.textContent = formatBRL(calc.total);
+    updateCashChangeUI(calc.total);
+  }
+
   function openCheckoutModal() {
     if (!currentLoja) return;
     if (!currentLoja.aberto) {
@@ -1282,27 +1392,10 @@
     dom.checkoutSuccessView?.classList.add("hidden");
     dom.pixQrView?.classList.add("hidden");
 
-    if (dom.checkoutSummaryItems) {
-      const itemsRows = cart
-        .map(
-          (i) => `
-          <div class="summary-item-line">
-            <span>${i.quantidade}x ${escapeHTML(i.nome)}${i.variacao_label ? ` (${escapeHTML(i.variacao_label)})` : ""}</span>
-            <strong>${formatBRL(i.preco * i.quantidade)}</strong>
-          </div>`
-        )
-        .join("");
-      const discountRow =
-        calc.discountAmount > 0 && appliedCoupon
-          ? `<div class="summary-item-line"><span>Cupom (${escapeHTML(appliedCoupon.codigo)})</span><strong>- ${formatBRL(calc.discountAmount)}</strong></div>`
-          : "";
-      const feeRow = `<div class="summary-item-line"><span>${calc.tipoEntrega === "retirada" ? "Retirada na loja" : "Entrega Motoboy"}</span><strong>${calc.freteGratis ? "Grátis" : formatBRL(calc.taxaEntrega)}</strong></div>`;
-      dom.checkoutSummaryItems.innerHTML = itemsRows + discountRow + feeRow;
-    }
+    refreshCheckoutSummaryUI(calc);
     if (dom.custEmail && !dom.custEmail.value && customerSession?.user?.email) {
       dom.custEmail.value = customerSession.user.email;
     }
-    if (dom.checkoutFinalTotal) dom.checkoutFinalTotal.textContent = formatBRL(calc.total);
 
     renderCheckoutPaymentOptions();
     dom.checkoutModal?.classList.add("active");
@@ -1357,16 +1450,33 @@
     if (calc.tipoEntrega === "entrega") {
       const rua = String(dom.checkoutStreet?.value || "").trim();
       const numero = String(dom.checkoutNumber?.value || "").trim();
-      const bairro = String(dom.checkoutNeighborhood?.value || "").trim();
+      const useBairros = isStoreUsingNeighborhoods();
+      const bairroObj = useBairros ? getSelectedBairroObj() : null;
+      const bairro = useBairros
+        ? String(bairroObj?.nome || "").trim()
+        : String(dom.checkoutNeighborhood?.value || "").trim();
       const complemento = String(dom.checkoutComp?.value || "").trim();
       const referencia = String(dom.checkoutReference?.value || "").trim();
       const cep = String(dom.checkoutCep?.value || "").trim();
 
+      if (useBairros && !bairroObj) {
+        showToast("Selecione o bairro", "Escolha um dos bairros atendidos pela loja para entrega.", "warning");
+        dom.checkoutNeighborhoodSelect?.focus();
+        return;
+      }
       if (!rua || !numero || !bairro) {
         showToast("Endereço incompleto", "Preencha Rua, Número e Bairro para a entrega.", "warning");
         return;
       }
-      endereco = { cep, rua, numero, bairro, complemento, referencia };
+      endereco = {
+        cep,
+        rua,
+        numero,
+        bairro,
+        ...(bairroObj?.id ? { bairro_id: bairroObj.id } : {}),
+        complemento,
+        referencia
+      };
     }
 
     let trocoPara = null;
@@ -2085,9 +2195,25 @@
         const addr = await StoreShipping.lookupAddressByCep(digits);
         if (addr) {
           if (dom.checkoutStreet && !dom.checkoutStreet.value) dom.checkoutStreet.value = addr.rua;
-          if (dom.checkoutNeighborhood && !dom.checkoutNeighborhood.value) dom.checkoutNeighborhood.value = addr.bairro;
+          if (isStoreUsingNeighborhoods() && addr.bairro) {
+            const match = storeNeighborhoods.find(
+              (b) => normalizeTextCompare(b.nome) === normalizeTextCompare(addr.bairro)
+            );
+            if (match && dom.checkoutNeighborhoodSelect) {
+              selectedBairroId = match.id;
+              dom.checkoutNeighborhoodSelect.value = match.id;
+              refreshCheckoutSummaryUI();
+            }
+          } else if (dom.checkoutNeighborhood && !dom.checkoutNeighborhood.value) {
+            dom.checkoutNeighborhood.value = addr.bairro;
+          }
         }
       }
+    });
+
+    dom.checkoutNeighborhoodSelect?.addEventListener("change", () => {
+      selectedBairroId = String(dom.checkoutNeighborhoodSelect.value || "").trim();
+      refreshCheckoutSummaryUI();
     });
 
     // Troco em dinheiro
@@ -2258,7 +2384,7 @@
       } catch (_) {}
     }
 
-    await loadCatalogFromSupabase();
+    await Promise.all([loadCatalogFromSupabase(), loadStoreNeighborhoods()]);
 
     // Se vier com ?p=produtoId na URL, abre o modal do produto diretamente
     try {

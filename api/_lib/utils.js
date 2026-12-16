@@ -252,6 +252,7 @@ async function getPlanFeaturesServer(planoCodigo) {
     permite_dominio_proprio: isProOrAbove,
     permite_mp_online: isProOrAbove,
     permite_cupons: isProOrAbove,
+    permite_taxa_bairros: isProOrAbove,
     permite_ntfy: isEnterprise,
     permite_recompra_notif: isEnterprise,
     suporte_24h_prioritario: isEnterprise
@@ -261,13 +262,22 @@ async function getPlanFeaturesServer(planoCodigo) {
   if (!supabaseUrl || !serviceKey) return fallback;
 
   try {
-    const res = await fetch(
-      `${supabaseUrl}/rest/v1/planos_saas?codigo=eq.${encodeURIComponent(code)}&select=permite_dominio_proprio,permite_mp_online,permite_ntfy,permite_cupons,permite_recompra_notif,suporte_24h_prioritario&limit=1`,
+    let res = await fetch(
+      `${supabaseUrl}/rest/v1/planos_saas?codigo=eq.${encodeURIComponent(code)}&select=permite_dominio_proprio,permite_mp_online,permite_ntfy,permite_cupons,permite_recompra_notif,suporte_24h_prioritario,permite_taxa_bairros&limit=1`,
       {
         method: "GET",
         headers: buildSupabaseHeaders(serviceKey, false)
       }
     );
+    if (!res.ok) {
+      res = await fetch(
+        `${supabaseUrl}/rest/v1/planos_saas?codigo=eq.${encodeURIComponent(code)}&select=permite_dominio_proprio,permite_mp_online,permite_ntfy,permite_cupons,permite_recompra_notif,suporte_24h_prioritario&limit=1`,
+        {
+          method: "GET",
+          headers: buildSupabaseHeaders(serviceKey, false)
+        }
+      );
+    }
     if (!res.ok) return fallback;
     const rows = await res.json();
     const row = Array.isArray(rows) ? rows[0] : null;
@@ -277,6 +287,8 @@ async function getPlanFeaturesServer(planoCodigo) {
       permite_dominio_proprio: Boolean(row.permite_dominio_proprio),
       permite_mp_online: Boolean(row.permite_mp_online),
       permite_cupons: Boolean(row.permite_cupons),
+      permite_taxa_bairros:
+        row.permite_taxa_bairros !== undefined ? Boolean(row.permite_taxa_bairros) : isProOrAbove,
       permite_ntfy: Boolean(row.permite_ntfy),
       permite_recompra_notif: Boolean(row.permite_recompra_notif),
       suporte_24h_prioritario: Boolean(row.suporte_24h_prioritario)
@@ -323,14 +335,22 @@ async function getLojaByIdServer(lojaId) {
 /**
  * Calcula entrega local (Motoboy próprio / Retirada na loja) no back-end.
  */
-function calculateTenantLocalShipping({ loja, subtotal = 0, tipoEntrega = "entrega" }) {
+function calculateTenantLocalShipping({ loja, subtotal = 0, tipoEntrega = "entrega", bairroRow = null }) {
   const sub = Math.max(0, roundMoney(subtotal));
-  const taxaFixa = Math.max(0, roundMoney(loja?.taxa_entrega_fixa || 0));
+  const rawBaseTaxa = bairroRow ? bairroRow.taxa : loja?.taxa_entrega_fixa;
+  const taxaBase = Math.max(0, roundMoney(rawBaseTaxa || 0));
+
+  const rawFreeSource =
+    bairroRow &&
+    bairroRow.frete_gratis_acima !== null &&
+    bairroRow.frete_gratis_acima !== undefined &&
+    bairroRow.frete_gratis_acima !== ""
+      ? bairroRow.frete_gratis_acima
+      : loja?.frete_gratis_acima_de;
+
   const freteGratisAcima =
-    loja?.frete_gratis_acima_de !== null &&
-    loja?.frete_gratis_acima_de !== undefined &&
-    loja?.frete_gratis_acima_de !== ""
-      ? Math.max(0, roundMoney(loja.frete_gratis_acima_de))
+    rawFreeSource !== null && rawFreeSource !== undefined && rawFreeSource !== ""
+      ? Math.max(0, roundMoney(rawFreeSource))
       : null;
 
   const permiteRetirada = Boolean(loja?.aceita_retirada);
@@ -346,7 +366,7 @@ function calculateTenantLocalShipping({ loja, subtotal = 0, tipoEntrega = "entre
   }
 
   const isFree = freteGratisAcima !== null && sub >= freteGratisAcima;
-  const taxa = isFree ? 0 : taxaFixa;
+  const taxa = isFree ? 0 : taxaBase;
 
   return {
     tipoEntrega: "entrega",

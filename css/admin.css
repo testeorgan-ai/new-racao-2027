@@ -1927,3 +1927,19 @@
     font-size: 0.66rem;
   }
 }
+
+.bairro-card-row {
+  background: var(--bg-surface-subtle);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.bairro-card-row.is-inactive {
+  opacity: 0.58;
+}

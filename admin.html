@@ -171,6 +171,7 @@
         <button type="button" class="admin-tab-btn" data-tab="pedidos">
           🧾 Pedidos <span id="adminOrdersAlertBadge" class="admin-alert-badge hidden">0</span>
         </button>
+        <button type="button" class="admin-tab-btn" data-tab="bairros">🛵 Bairros &amp; Taxas</button>
         <button type="button" class="admin-tab-btn" data-tab="cupons">🎟️ Cupons</button>
         <button type="button" class="admin-tab-btn" data-tab="recompra">🔔 Recompra</button>
         <button type="button" class="admin-tab-btn" data-tab="lojaConfig">⚙️ Minha Loja &amp; Mercado Pago</button>
@@ -757,6 +758,79 @@
               <h2>Cupons da Loja</h2>
             </div>
             <div id="adminCouponsList" class="admin-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ABA: BAIRROS E TAXAS POR REGIÃO (PRO E ENTERPRISE) -->
+      <section id="tabBairros" class="admin-tab-content hidden">
+        <div id="bairrosLockedBox" class="plan-lock-panel hidden">
+          <h3>🔒 Taxa de Entrega por Bairro disponível nos Planos Pro e Enterprise</h3>
+          <p style="font-size:0.88rem;margin-bottom:12px;">
+            No Plano Básico a loja opera com taxa fixa única. No Pro e Enterprise você define taxas diferentes por bairro, prazo estimado e frete grátis por região, bloqueando áreas fora da rota.
+          </p>
+          <button type="button" class="btn btn-primary btn-sm" data-jump-plans="1">Fazer Upgrade para Pro →</button>
+        </div>
+
+        <div id="bairrosContentWrap">
+          <div class="admin-panel" style="margin-bottom:20px;">
+            <div class="panel-header-row" style="align-items:flex-end;">
+              <div style="flex:1;min-width:240px;">
+                <h2>Modo de Cálculo de Entrega</h2>
+                <p class="results-subtitle" style="margin:0;">
+                  Escolha entre cobrar a taxa fixa única configurada na loja ou usar a tabela de bairros abaixo.
+                </p>
+              </div>
+              <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+                <select id="cfgModoTaxaEntrega" class="store-switcher-select">
+                  <option value="fixa">Taxa Fixa Única (configurada em Minha Loja)</option>
+                  <option value="bairros">Taxa por Bairro (Tabela abaixo)</option>
+                </select>
+                <button type="button" id="btnSaveModoTaxaEntrega" class="btn btn-primary btn-sm">💾 Salvar Modo</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="admin-grid">
+            <div class="admin-panel">
+              <h2 id="bairroFormTitle">Adicionar Bairro Atendido</h2>
+              <form id="bairroForm" class="checkout-form">
+                <input type="hidden" id="bairroEditId" />
+
+                <div class="form-group">
+                  <label for="bairroNome">Nome do Bairro *</label>
+                  <input type="text" id="bairroNome" required maxlength="80" placeholder="Ex: Centro" />
+                </div>
+
+                <div class="form-grid-2">
+                  <div class="form-group">
+                    <label for="bairroTaxa">Taxa de Entrega (R$) *</label>
+                    <input type="number" id="bairroTaxa" step="0.01" min="0" required placeholder="7.00" />
+                  </div>
+                  <div class="form-group">
+                    <label for="bairroFreteGratis">Frete Grátis Acima de (R$)</label>
+                    <input type="number" id="bairroFreteGratis" step="0.01" min="0" placeholder="Opcional (usa padrão da loja)" />
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label for="bairroTempo">Tempo Estimado no Bairro (opcional)</label>
+                  <input type="text" id="bairroTempo" maxlength="60" placeholder="Ex: 25 a 40 min" />
+                </div>
+
+                <div class="form-actions-row">
+                  <button type="submit" id="btnSaveBairro" class="btn btn-primary">Salvar Bairro</button>
+                  <button type="button" id="btnCancelBairroEdit" class="btn btn-ghost hidden">Cancelar Edição</button>
+                </div>
+              </form>
+            </div>
+
+            <div class="admin-panel">
+              <div class="panel-header-row">
+                <h2>Bairros Cadastrados (<span id="adminBairrosCount">0</span>)</h2>
+              </div>
+              <div id="adminBairrosList" class="admin-list"></div>
+            </div>
           </div>
         </div>
       </section>

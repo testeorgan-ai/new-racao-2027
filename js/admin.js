@@ -33,6 +33,7 @@
   let saasPlans = [];
   let storeInvoices = [];
   let storeCoupons = [];
+  let storeBairros = [];
   let editorVariations = [];
   let isRegisterMode = false;
   let isPasswordRecoveryMode = false;
@@ -183,6 +184,21 @@
       "cupomValidade",
       "btnSaveCoupon",
       "adminCouponsList",
+      "bairrosLockedBox",
+      "bairrosContentWrap",
+      "cfgModoTaxaEntrega",
+      "btnSaveModoTaxaEntrega",
+      "bairroFormTitle",
+      "bairroForm",
+      "bairroEditId",
+      "bairroNome",
+      "bairroTaxa",
+      "bairroFreteGratis",
+      "bairroTempo",
+      "btnSaveBairro",
+      "btnCancelBairroEdit",
+      "adminBairrosCount",
+      "adminBairrosList",
       "recompraLockedBox",
       "recompraContentWrap",
       "btnRefreshRecompra",
@@ -497,7 +513,7 @@
     knownOrderIds.clear();
     ordersInitialLoaded = false;
     await Promise.all([loadCategories(), loadProducts(), loadOrders(), loadSubscriptionData()]);
-    await Promise.all([loadCoupons(), loadDashboardOrders({ silent: true })]);
+    await Promise.all([loadCoupons(), loadBairros(), loadDashboardOrders({ silent: true })]);
 
     let hasMpReturn = false;
     try {
@@ -559,14 +575,25 @@
       );
 
       pendingOnboardingRedirect = true;
-      showToast(
-        "Loja cadastrada!",
-        "Agora escolha um plano abaixo para liberar sua vitrine ao público.",
-        "info",
-        6500
-      );
       await loadOwnerStoresAndEnter();
-      switchAdminTab("assinatura");
+      if (isStoreSubscriptionUnlocked()) {
+        pendingOnboardingRedirect = false;
+        showToast(
+          "🎁 Teste Grátis Ativado!",
+          `Sua loja já está no ar (${String(currentLoja?.plano || "pro").toUpperCase()}) até ${String(currentLoja?.assinatura_valida_ate || "").slice(0, 10)}.`,
+          "success",
+          7500
+        );
+        switchAdminTab(hasProOrEnterprisePlan() ? "dashboard" : "produtos");
+      } else {
+        showToast(
+          "Loja cadastrada!",
+          "Agora escolha um plano abaixo para liberar sua vitrine ao público.",
+          "info",
+          6500
+        );
+        switchAdminTab("assinatura");
+      }
     } catch (err) {
       showToast("Erro ao criar loja", err.message || "Verifique se o slug já está em uso.", "error");
     } finally {
@@ -1249,6 +1276,7 @@
                     ? `<button type="button" class="btn btn-outline btn-sm" data-sync-mp="${escapeHTML(order.mp_payment_id)}" data-sync-proto="${escapeHTML(order.protocolo)}">↻ Sincronizar MP</button>`
                     : ""
                 }
+                <button type="button" class="btn btn-outline btn-sm" data-print-order="${escapeHTML(order.id)}">🖨️ Imprimir Comanda</button>
                 <a href="${escapeHTML(waCustomerUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">WhatsApp</a>
               </div>
             </div>
@@ -1632,11 +1660,20 @@
       if (orderSoundEnabled) playNewOrderChime();
     });
 
-    // Cupons & Radar de Recompra
+    // Cupons, Bairros & Radar de Recompra
     dom.couponForm?.addEventListener("submit", handleSaveCoupon);
     dom.adminCouponsList?.addEventListener("click", handleCouponListAction);
+    dom.btnSaveModoTaxaEntrega?.addEventListener("click", handleSaveModoTaxaEntrega);
+    dom.bairroForm?.addEventListener("submit", handleSaveBairro);
+    dom.btnCancelBairroEdit?.addEventListener("click", resetBairroForm);
+    dom.adminBairrosList?.addEventListener("click", handleBairroListAction);
     dom.btnRefreshRecompra?.addEventListener("click", () => loadOrders({ silent: false }));
     dom.adminRecompraList?.addEventListener("click", handleRecompraListAction);
+    dom.dashDayDetailOrders?.addEventListener("click", (e) => {
+      const printBtn = e.target.closest("[data-print-order]");
+      if (!printBtn) return;
+      printThermalOrderReceipt(printBtn.getAttribute("data-print-order"));
+    });
     document.querySelectorAll("[data-jump-plans]").forEach((btn) => {
       btn.addEventListener("click", () => switchAdminTab("assinatura"));
     });
@@ -1663,6 +1700,12 @@
     });
 
     dom.adminOrdersList?.addEventListener("click", async (e) => {
+      const printBtn = e.target.closest("[data-print-order]");
+      if (printBtn) {
+        printThermalOrderReceipt(printBtn.getAttribute("data-print-order"));
+        return;
+      }
+
       const syncBtn = e.target.closest("[data-sync-mp]");
       if (!syncBtn || !currentLoja) return;
       const paymentId = syncBtn.getAttribute("data-sync-mp");
@@ -1722,6 +1765,7 @@
     document.getElementById("tabProdutos")?.classList.toggle("hidden", target !== "produtos");
     document.getElementById("tabCategorias")?.classList.toggle("hidden", target !== "categorias");
     document.getElementById("tabPedidos")?.classList.toggle("hidden", target !== "pedidos");
+    document.getElementById("tabBairros")?.classList.toggle("hidden", target !== "bairros");
     document.getElementById("tabCupons")?.classList.toggle("hidden", target !== "cupons");
     document.getElementById("tabRecompra")?.classList.toggle("hidden", target !== "recompra");
     document.getElementById("tabLojaConfig")?.classList.toggle("hidden", target !== "lojaConfig");
@@ -1820,6 +1864,7 @@
     }
 
     const canCoupons = !activePlan || activePlan.permite_cupons === true;
+    const canBairros = activePlan ? activePlan.permite_taxa_bairros === true : hasProOrEnterprisePlan();
     const canRecompra = !activePlan || activePlan.permite_recompra_notif === true;
     const canAdvDash = hasProOrEnterprisePlan();
 
@@ -1827,6 +1872,12 @@
     dom.dashAdvancedLockedBox?.classList.toggle("hidden", canAdvDash);
     dom.dashAdvancedWrap?.classList.toggle("hidden", !canAdvDash);
     dom.btnDashExportCsv?.classList.toggle("hidden", !canAdvDash);
+
+    if (dom.bairrosLockedBox) dom.bairrosLockedBox.classList.toggle("hidden", canBairros);
+    if (dom.bairrosContentWrap) dom.bairrosContentWrap.classList.toggle("hidden", !canBairros);
+    if (dom.cfgModoTaxaEntrega && currentLoja) {
+      dom.cfgModoTaxaEntrega.value = canBairros && currentLoja.modo_taxa_entrega === "bairros" ? "bairros" : "fixa";
+    }
 
     if (dom.couponsLockedBox) dom.couponsLockedBox.classList.toggle("hidden", canCoupons);
     if (dom.couponsContentWrap) dom.couponsContentWrap.classList.toggle("hidden", !canCoupons);
@@ -2479,9 +2530,10 @@
                     ${o.cupom_codigo ? ` • Cupom: ${escapeHTML(o.cupom_codigo)}` : ""}
                   </div>
                 </div>
-                <div style="display:flex;align-items:center;gap:10px;">
+                <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
                   <span class="badge ${getOrderStatusBadgeClass(o.status)}">${escapeHTML(formatOrderStatusLabel(o.status))}</span>
                   <strong>${formatBRL(o.total)}</strong>
+                  <button type="button" class="btn btn-outline btn-sm" data-print-order="${escapeHTML(o.id)}">🖨️ Comanda</button>
                 </div>
               </div>`;
           })
@@ -2904,6 +2956,352 @@
     }
   }
 
+  // --------------------------------------------------------------------------
+  // TAXAS DE ENTREGA POR BAIRRO (PRO / ENTERPRISE) & COMANDA TÉRMICA 80MM
+  // --------------------------------------------------------------------------
+
+  function resetBairroForm() {
+    if (dom.bairroEditId) dom.bairroEditId.value = "";
+    dom.bairroForm?.reset();
+    if (dom.bairroFormTitle) dom.bairroFormTitle.textContent = "Adicionar Bairro Atendido";
+    if (dom.btnSaveBairro) dom.btnSaveBairro.textContent = "Salvar Bairro";
+    dom.btnCancelBairroEdit?.classList.add("hidden");
+  }
+
+  async function loadBairros() {
+    const client = window.supabaseClient;
+    if (!client || !currentLoja) return;
+
+    const { data, error } = await client
+      .from("bairros_entrega")
+      .select("*")
+      .eq("loja_id", currentLoja.id)
+      .order("nome", { ascending: true });
+
+    if (error) {
+      storeBairros = [];
+    } else {
+      storeBairros = Array.isArray(data) ? data : [];
+    }
+    renderBairrosList();
+  }
+
+  function renderBairrosList() {
+    if (dom.adminBairrosCount) dom.adminBairrosCount.textContent = String(storeBairros.length);
+    if (!dom.adminBairrosList) return;
+
+    if (storeBairros.length === 0) {
+      dom.adminBairrosList.innerHTML = `<p class="results-subtitle">Nenhum bairro cadastrado. Enquanto estiver vazio, a vitrine usa a taxa fixa da loja.</p>`;
+      return;
+    }
+
+    dom.adminBairrosList.innerHTML = storeBairros
+      .map((b) => {
+        const freeTxt =
+          b.frete_gratis_acima !== null && b.frete_gratis_acima !== undefined
+            ? ` • Grátis ≥ ${formatBRL(b.frete_gratis_acima)}`
+            : "";
+        const timeTxt = b.tempo_estimado ? ` • ${escapeHTML(b.tempo_estimado)}` : "";
+        return `
+          <div class="bairro-card-row ${b.ativo ? "" : "is-inactive"}">
+            <div>
+              <strong>${escapeHTML(b.nome)}</strong> — <strong>${Number(b.taxa || 0) > 0 ? formatBRL(b.taxa) : "Grátis"}</strong>
+              <span class="badge ${b.ativo ? "badge-pago" : "badge-cancelado"}" style="margin-left:6px;">
+                ${b.ativo ? "Ativo" : "Pausado"}
+              </span>
+              <div style="font-size:0.78rem;color:var(--text-muted);margin-top:3px;">
+                Entrega no bairro${freeTxt}${timeTxt}
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-outline btn-sm" data-edit-bairro="${escapeHTML(b.id)}">Editar</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-toggle-bairro="${escapeHTML(b.id)}" data-next-active="${!b.ativo}">
+                ${b.ativo ? "Pausar" : "Ativar"}
+              </button>
+              <button type="button" class="btn btn-danger btn-sm" data-del-bairro="${escapeHTML(b.id)}">Excluir</button>
+            </div>
+          </div>`;
+      })
+      .join("");
+  }
+
+  async function handleSaveModoTaxaEntrega() {
+    const client = window.supabaseClient;
+    if (!client || !currentLoja || !dom.cfgModoTaxaEntrega) return;
+    if (!hasProOrEnterprisePlan()) {
+      showToast("Exclusivo Pro / Enterprise", "Faça upgrade para cobrar taxas por bairro.", "warning");
+      return;
+    }
+
+    const nextMode = dom.cfgModoTaxaEntrega.value === "bairros" ? "bairros" : "fixa";
+    const activeBairrosCount = storeBairros.filter((b) => b.ativo).length;
+    if (nextMode === "bairros" && activeBairrosCount === 0) {
+      showToast(
+        "Cadastre ao menos 1 bairro",
+        "Adicione e mantenha ao menos 1 bairro ativo antes de ativar o modo por bairro.",
+        "warning"
+      );
+      dom.cfgModoTaxaEntrega.value = "fixa";
+      return;
+    }
+
+    if (dom.btnSaveModoTaxaEntrega) dom.btnSaveModoTaxaEntrega.disabled = true;
+    try {
+      const { data, error } = await client
+        .from("lojas")
+        .update({ modo_taxa_entrega: nextMode })
+        .eq("id", currentLoja.id)
+        .eq("owner_id", currentSession.user.id)
+        .select("*")
+        .single();
+
+      if (error) throw error;
+      currentLoja = data;
+      ownerLojas = ownerLojas.map((l) => (l.id === data.id ? data : l));
+      showToast(
+        "Modo de entrega atualizado!",
+        nextMode === "bairros" ? "Vitrine agora cobra de acordo com o bairro." : "Vitrine usando taxa fixa única.",
+        "success"
+      );
+    } catch (err) {
+      showToast("Erro ao salvar modo", err.message, "error");
+    } finally {
+      if (dom.btnSaveModoTaxaEntrega) dom.btnSaveModoTaxaEntrega.disabled = false;
+    }
+  }
+
+  async function handleSaveBairro(e) {
+    e.preventDefault();
+    const client = window.supabaseClient;
+    if (!client || !currentLoja) return;
+
+    const editId = String(dom.bairroEditId?.value || "").trim();
+    const nome = String(dom.bairroNome?.value || "").trim();
+    const taxa = Math.max(0, Number(dom.bairroTaxa?.value || 0));
+    const freeRaw = String(dom.bairroFreteGratis?.value || "").trim();
+    const freteGratisAcima = freeRaw ? Math.max(0, Number(freeRaw)) : null;
+    const tempo = String(dom.bairroTempo?.value || "").trim();
+
+    if (!nome || !Number.isFinite(taxa) || taxa < 0) {
+      showToast("Dados inválidos", "Informe o nome do bairro e uma taxa válida.", "warning");
+      return;
+    }
+
+    if (dom.btnSaveBairro) dom.btnSaveBairro.disabled = true;
+    try {
+      const payload = {
+        loja_id: currentLoja.id,
+        nome,
+        taxa,
+        frete_gratis_acima: freteGratisAcima,
+        tempo_estimado: tempo
+      };
+
+      if (editId) {
+        const { error } = await client
+          .from("bairros_entrega")
+          .update(payload)
+          .eq("id", editId)
+          .eq("loja_id", currentLoja.id);
+        if (error) throw error;
+        showToast("Bairro atualizado!", nome, "success");
+      } else {
+        const { error } = await client.from("bairros_entrega").insert(payload);
+        if (error) throw error;
+        showToast("Bairro adicionado!", nome, "success");
+      }
+
+      resetBairroForm();
+      await loadBairros();
+    } catch (err) {
+      showToast("Erro ao salvar bairro", err.message, "error");
+    } finally {
+      if (dom.btnSaveBairro) dom.btnSaveBairro.disabled = false;
+    }
+  }
+
+  async function handleBairroListAction(e) {
+    const client = window.supabaseClient;
+    if (!client || !currentLoja) return;
+
+    const editBtn = e.target.closest("[data-edit-bairro]");
+    if (editBtn) {
+      const bid = editBtn.getAttribute("data-edit-bairro");
+      const b = storeBairros.find((item) => item.id === bid);
+      if (!b) return;
+      if (dom.bairroEditId) dom.bairroEditId.value = b.id;
+      if (dom.bairroNome) dom.bairroNome.value = b.nome || "";
+      if (dom.bairroTaxa) dom.bairroTaxa.value = b.taxa ?? 0;
+      if (dom.bairroFreteGratis) dom.bairroFreteGratis.value = b.frete_gratis_acima ?? "";
+      if (dom.bairroTempo) dom.bairroTempo.value = b.tempo_estimado || "";
+      if (dom.bairroFormTitle) dom.bairroFormTitle.textContent = `Editando: ${b.nome}`;
+      if (dom.btnSaveBairro) dom.btnSaveBairro.textContent = "Atualizar Bairro";
+      dom.btnCancelBairroEdit?.classList.remove("hidden");
+      return;
+    }
+
+    const toggleBtn = e.target.closest("[data-toggle-bairro]");
+    if (toggleBtn) {
+      const bid = toggleBtn.getAttribute("data-toggle-bairro");
+      const nextActive = toggleBtn.getAttribute("data-next-active") === "true";
+      const { error } = await client
+        .from("bairros_entrega")
+        .update({ ativo: nextActive })
+        .eq("id", bid)
+        .eq("loja_id", currentLoja.id);
+      if (error) showToast("Erro ao atualizar bairro", error.message, "error");
+      else await loadBairros();
+      return;
+    }
+
+    const delBtn = e.target.closest("[data-del-bairro]");
+    if (delBtn) {
+      const bid = delBtn.getAttribute("data-del-bairro");
+      const { error } = await client
+        .from("bairros_entrega")
+        .delete()
+        .eq("id", bid)
+        .eq("loja_id", currentLoja.id);
+      if (error) showToast("Erro ao excluir bairro", error.message, "error");
+      else await loadBairros();
+    }
+  }
+
+  function printThermalOrderReceipt(orderId) {
+    const order =
+      orders.find((o) => o.id === orderId) ||
+      dashboardOrders.find((o) => o.id === orderId);
+    if (!order || !currentLoja) {
+      showToast("Pedido não encontrado", "Atualize a lista antes de imprimir.", "warning");
+      return;
+    }
+
+    const win = window.open("", "_blank", "width=380,height=640");
+    if (!win) {
+      showToast(
+        "Pop-up bloqueado",
+        "Autorize pop-ups neste site para abrir a comanda de impressão 80mm.",
+        "warning"
+      );
+      return;
+    }
+
+    const isPickup = order.tipo_entrega === "retirada";
+    const addr = order.endereco_entrega || {};
+    const trocoNum = Number(order.troco_para || 0);
+    const totalNum = Number(order.total || 0);
+    const trocoChange = trocoNum > totalNum ? trocoNum - totalNum : 0;
+
+    let payInstruction = "COBRAR NA ENTREGA";
+    if (order.forma_pagamento === "mp_online") {
+      payInstruction =
+        order.status === "pago" || order.status === "em_preparo" || order.status === "saiu_entrega" || order.status === "entregue"
+          ? "NAO COBRAR — PAGO ONLINE (MERCADO PAGO)"
+          : "AGUARDANDO CONFIRMACAO MERCADO PAGO";
+    } else if (order.forma_pagamento === "cartao_entrega") {
+      payInstruction = `COBRAR NA MAQUININHA: ${formatBRL(totalNum)}`;
+    } else if (order.forma_pagamento === "dinheiro_entrega") {
+      payInstruction =
+        trocoNum > 0
+          ? `DINHEIRO: RECEBER ${formatBRL(trocoNum)} (LEVAR ${formatBRL(trocoChange)} TROCO)`
+          : `DINHEIRO EXATO: RECEBER ${formatBRL(totalNum)}`;
+    }
+
+    const itens = Array.isArray(order.itens_resumo) ? order.itens_resumo : [];
+    const itensRowsHtml = itens
+      .map((i) => {
+        const varLabel = i.variacao_label ? ` [${escapeHTML(i.variacao_label)}]` : "";
+        return `
+          <tr>
+            <td style="padding:3px 0;vertical-align:top;"><strong>${Number(i.quantidade || 1)}x</strong> ${escapeHTML(i.produto_nome)}${varLabel}</td>
+            <td style="padding:3px 0;text-align:right;white-space:nowrap;vertical-align:top;">${escapeHTML(formatBRL(i.subtotal))}</td>
+          </tr>`;
+      })
+      .join("");
+
+    const addrHtml = isPickup
+      ? "<strong>RETIRADA NO BALCAO DA LOJA</strong>"
+      : [
+          `${escapeHTML(addr.rua || "")}, ${escapeHTML(addr.numero || "")}`,
+          addr.bairro ? `Bairro: ${escapeHTML(addr.bairro)}` : "",
+          addr.complemento ? `Compl.: ${escapeHTML(addr.complemento)}` : "",
+          addr.referencia ? `Ref.: ${escapeHTML(addr.referencia)}` : ""
+        ]
+          .filter(Boolean)
+          .join("<br/>");
+
+    const html = `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>Comanda #${escapeHTML(order.protocolo)}</title>
+  <style>
+    @page { size: 80mm auto; margin: 0; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Courier New", Courier, monospace;
+      width: 76mm;
+      max-width: 100%;
+      margin: 0 auto;
+      padding: 6px;
+      color: #000;
+      font-size: 12px;
+      line-height: 1.35;
+    }
+    .center { text-align: center; }
+    .sep { border-top: 1px dashed #000; margin: 7px 0; }
+    .box { border: 1px solid #000; padding: 5px; margin: 6px 0; font-weight: bold; text-align: center; }
+    table { width: 100%; border-collapse: collapse; }
+    .tot-row { display: flex; justify-content: space-between; margin: 2px 0; }
+    .big { font-size: 14px; font-weight: bold; }
+    .no-print { margin-top: 12px; text-align: center; }
+    @media print { .no-print { display: none; } }
+  </style>
+</head>
+<body>
+  <div class="center">
+    <div class="big">${escapeHTML(currentLoja.nome)}</div>
+    ${currentLoja.whatsapp ? `<div>WhatsApp: ${escapeHTML(currentLoja.whatsapp)}</div>` : ""}
+    <div>COMANDA #${escapeHTML(order.protocolo)}</div>
+    <div>${escapeHTML(new Date(order.created_at).toLocaleString("pt-BR"))}</div>
+  </div>
+
+  <div class="box">${isPickup ? "RETIRADA NA LOJA" : "ENTREGA MOTOBOY"}</div>
+
+  <div><strong>Cliente:</strong> ${escapeHTML(order.cliente_nome)}</div>
+  <div><strong>WhatsApp:</strong> ${escapeHTML(order.cliente_whatsapp)}</div>
+  <div class="sep"></div>
+  <div><strong>Endereco:</strong><br/>${addrHtml}</div>
+  ${order.observacoes ? `<div class="sep"></div><div><strong>OBS:</strong> ${escapeHTML(order.observacoes)}</div>` : ""}
+
+  <div class="sep"></div>
+  <table>
+    <tbody>
+      ${itensRowsHtml}
+    </tbody>
+  </table>
+  <div class="sep"></div>
+
+  <div class="tot-row"><span>Subtotal:</span><span>${escapeHTML(formatBRL(order.subtotal))}</span></div>
+  ${Number(order.desconto || 0) > 0 ? `<div class="tot-row"><span>Desconto${order.cupom_codigo ? ` (${escapeHTML(order.cupom_codigo)})` : ""}:</span><span>-${escapeHTML(formatBRL(order.desconto))}</span></div>` : ""}
+  <div class="tot-row"><span>Entrega:</span><span>${Number(order.taxa_entrega || 0) > 0 ? escapeHTML(formatBRL(order.taxa_entrega)) : "Gratis"}</span></div>
+  <div class="tot-row big" style="margin-top:4px;"><span>TOTAL:</span><span>${escapeHTML(formatBRL(totalNum))}</span></div>
+
+  <div class="box" style="margin-top:8px;">${escapeHTML(payInstruction)}</div>
+
+  <div class="center" style="margin-top:8px;font-size:11px;">Obrigado pela preferencia!</div>
+  <div class="no-print">
+    <button type="button" onclick="window.print()" style="padding:8px 14px;font-weight:bold;cursor:pointer;">Imprimir Comanda</button>
+  </div>
+  <script>setTimeout(function(){ window.focus(); window.print(); }, 250);</script>
+</body>
+</html>`;
+
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+  }
+
   function renderSubscriptionBannerAndPlans() {
     if (!currentLoja) return;
     const unlocked = isStoreSubscriptionUnlocked();
@@ -2928,10 +3326,19 @@
         dom.btnGoToPlansTab.classList.remove("hidden");
       } else {
         dom.subscriptionAlertBanner.classList.add("is-active");
-        dom.subscriptionAlertText.textContent = validUntil
-          ? `Assinatura ativa (${String(currentLoja.plano || "basico").toUpperCase()}) • Vitrine liberada até ${validUntil}.`
-          : `Loja ativa (${String(currentLoja.plano || "basico").toUpperCase()}) • Vitrine liberada.`;
-        dom.btnGoToPlansTab.classList.add("hidden");
+        if (currentLoja.status_assinatura === "trial") {
+          dom.subscriptionAlertText.textContent = validUntil
+            ? `🎁 Teste Grátis (${String(currentLoja.plano || "pro").toUpperCase()}) ativo • Vitrine liberada até ${validUntil}.`
+            : `🎁 Teste Grátis ativo (${String(currentLoja.plano || "pro").toUpperCase()}) • Vitrine liberada.`;
+          dom.btnGoToPlansTab.textContent = "💳 Assinar Plano Definitivo";
+          dom.btnGoToPlansTab.classList.remove("hidden");
+        } else {
+          dom.subscriptionAlertText.textContent = validUntil
+            ? `Assinatura ativa (${String(currentLoja.plano || "basico").toUpperCase()}) • Vitrine liberada até ${validUntil}.`
+            : `Loja ativa (${String(currentLoja.plano || "basico").toUpperCase()}) • Vitrine liberada.`;
+          dom.btnGoToPlansTab.textContent = "💳 Liberar / Renovar Plano";
+          dom.btnGoToPlansTab.classList.add("hidden");
+        }
       }
     }
 

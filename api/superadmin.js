@@ -239,6 +239,7 @@ async function handleOverview({ supabaseUrl, serviceKey }) {
   const kpis = {
     totalLojas: lojas.length,
     lojasAtivas: lojas.filter((l) => l.ativo).length,
+    lojasEmTrial: lojas.filter((l) => l.ativo && l.status_assinatura === "trial").length,
     lojasSuspensas: lojas.filter((l) => !l.ativo).length,
     lojasAbertas: lojas.filter((l) => l.ativo && l.aberto).length,
     lojasDominioProprio: lojas.filter((l) => Boolean(l.dominio_customizado)).length,
@@ -264,6 +265,8 @@ async function handleOverview({ supabaseUrl, serviceKey }) {
     id: 1,
     permitir_auto_cadastro: true,
     manutencao_global: false,
+    dias_teste_gratis: 7,
+    plano_teste_gratis: "pro",
     mensagem_manutencao: "",
     aviso_global_lojistas: "",
     whatsapp_suporte_saas: "",
@@ -499,16 +502,23 @@ async function handleDeleteStore({ supabaseUrl, serviceKey }, body) {
 }
 
 async function handleUpdateSaasConfig({ supabaseUrl, serviceKey }, body) {
+  const diasTrial = Math.min(90, Math.max(0, parseInt(body.dias_teste_gratis ?? "7", 10) || 0));
+  const planoTrial = ["basico", "pro", "enterprise"].includes(body.plano_teste_gratis)
+    ? body.plano_teste_gratis
+    : "pro";
+
   const payload = {
     id: 1,
     permitir_auto_cadastro: Boolean(body.permitir_auto_cadastro),
     manutencao_global: Boolean(body.manutencao_global),
+    dias_teste_gratis: diasTrial,
+    plano_teste_gratis: planoTrial,
     mensagem_manutencao: String(body.mensagem_manutencao || "").trim(),
     aviso_global_lojistas: String(body.aviso_global_lojistas || "").trim(),
     whatsapp_suporte_saas: String(body.whatsapp_suporte_saas || "").trim()
   };
 
-  const res = await fetch(`${supabaseUrl}/rest/v1/saas_config?on_conflict=id`, {
+  let res = await fetch(`${supabaseUrl}/rest/v1/saas_config?on_conflict=id`, {
     method: "POST",
     headers: {
       ...buildSupabaseHeaders(serviceKey, true),
@@ -516,6 +526,27 @@ async function handleUpdateSaasConfig({ supabaseUrl, serviceKey }, body) {
     },
     body: JSON.stringify(payload)
   });
+
+  if (!res.ok) {
+    const errTxt = await res.text().catch(() => "");
+    if (/dias_teste_gratis|plano_teste_gratis|PGRST204|42703/i.test(errTxt)) {
+      const legacyPayload = { ...payload };
+      delete legacyPayload.dias_teste_gratis;
+      delete legacyPayload.plano_teste_gratis;
+      res = await fetch(`${supabaseUrl}/rest/v1/saas_config?on_conflict=id`, {
+        method: "POST",
+        headers: {
+          ...buildSupabaseHeaders(serviceKey, true),
+          Prefer: "resolution=merge-duplicates,return=representation"
+        },
+        body: JSON.stringify(legacyPayload)
+      });
+    } else {
+      throw Object.assign(new Error(`Erro ao salvar configuração global (${res.status}): ${errTxt}`), {
+        status: 400
+      });
+    }
+  }
 
   if (!res.ok) {
     const txt = await res.text().catch(() => "");
@@ -554,11 +585,12 @@ async function handleUpdatePlan({ supabaseUrl, serviceKey }, body) {
     permite_cupons: Boolean(body.permite_cupons),
     permite_recompra_notif: Boolean(body.permite_recompra_notif),
     suporte_24h_prioritario: Boolean(body.suporte_24h_prioritario),
+    permite_taxa_bairros: Boolean(body.permite_taxa_bairros),
     destaque: Boolean(body.destaque),
     ativo: Boolean(body.ativo)
   };
 
-  const res = await fetch(
+  let res = await fetch(
     `${supabaseUrl}/rest/v1/planos_saas?codigo=eq.${encodeURIComponent(codigo)}`,
     {
       method: "PATCH",
@@ -566,6 +598,23 @@ async function handleUpdatePlan({ supabaseUrl, serviceKey }, body) {
       body: JSON.stringify(payload)
     }
   );
+  if (!res.ok) {
+    const errTxt = await res.text().catch(() => "");
+    if (/permite_taxa_bairros|PGRST204|42703/i.test(errTxt)) {
+      const legacyPayload = { ...payload };
+      delete legacyPayload.permite_taxa_bairros;
+      res = await fetch(
+        `${supabaseUrl}/rest/v1/planos_saas?codigo=eq.${encodeURIComponent(codigo)}`,
+        {
+          method: "PATCH",
+          headers: buildSupabaseHeaders(serviceKey, true),
+          body: JSON.stringify(legacyPayload)
+        }
+      );
+    } else {
+      throw Object.assign(new Error(`Erro ao atualizar plano (${res.status}): ${errTxt}`), { status: 400 });
+    }
+  }
   if (!res.ok) {
     const txt = await res.text().catch(() => "");
     throw Object.assign(new Error(`Erro ao atualizar plano (${res.status}): ${txt}`), { status: 400 });

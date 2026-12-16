@@ -60,6 +60,7 @@ create table if not exists public.lojas (
   cor_primaria text not null default '#16a34a',
   cor_secundaria text not null default '#f59e0b',
   taxa_entrega_fixa numeric(10, 2) not null default 0 check (taxa_entrega_fixa >= 0),
+  modo_taxa_entrega text not null default 'fixa' check (modo_taxa_entrega in ('fixa', 'bairros')),
   pedido_minimo numeric(10, 2) not null default 0 check (pedido_minimo >= 0),
   frete_gratis_acima_de numeric(10, 2) check (frete_gratis_acima_de is null or frete_gratis_acima_de >= 0),
   tempo_estimado_entrega text not null default '30 a 50 min',
@@ -74,7 +75,7 @@ create table if not exists public.lojas (
   ativo boolean not null default true,
   plano text not null default 'basico' check (plano in ('basico', 'pro', 'enterprise')),
   status_assinatura text not null default 'aguardando_pagamento' check (
-    status_assinatura in ('aguardando_pagamento', 'ativa', 'vencida', 'suspensa')
+    status_assinatura in ('aguardando_pagamento', 'trial', 'ativa', 'vencida', 'suspensa')
   ),
   assinatura_valida_ate date default null,
   notas_internas_saas text not null default '',
@@ -101,14 +102,45 @@ create trigger trg_lojas_updated_at
 create or replace function public.enforce_lojas_prepaid_insert()
 returns trigger
 language plpgsql
+security definer
+set search_path = public
 as $$
+declare
+  v_dias_trial integer := 0;
+  v_plano_trial text := 'pro';
+  v_is_first_store boolean := false;
 begin
   if coalesce(current_setting('request.jwt.claim.role', true), '') = 'authenticated' then
-    new.ativo := false;
-    new.status_assinatura := 'aguardando_pagamento';
-    new.plano := 'basico';
-    new.assinatura_valida_ate := null;
-    new.notas_internas_saas := '';
+    select
+      coalesce(sc.dias_teste_gratis, 0),
+      coalesce(sc.plano_teste_gratis, 'pro')
+    into v_dias_trial, v_plano_trial
+    from public.saas_config sc
+    where sc.id = 1;
+
+    if v_plano_trial not in ('basico', 'pro', 'enterprise') then
+      v_plano_trial := 'pro';
+    end if;
+
+    v_is_first_store := not exists (
+      select 1
+      from public.lojas l
+      where l.owner_id = new.owner_id
+    );
+
+    if coalesce(v_dias_trial, 0) > 0 and v_is_first_store then
+      new.ativo := true;
+      new.status_assinatura := 'trial';
+      new.plano := v_plano_trial;
+      new.assinatura_valida_ate := (timezone('America/Sao_Paulo', now()))::date + v_dias_trial;
+      new.notas_internas_saas := '';
+    else
+      new.ativo := false;
+      new.status_assinatura := 'aguardando_pagamento';
+      new.plano := 'basico';
+      new.assinatura_valida_ate := null;
+      new.notas_internas_saas := '';
+    end if;
   end if;
   return new;
 end;
@@ -129,6 +161,7 @@ declare
   v_permite_dominio boolean := false;
   v_permite_mp boolean := false;
   v_permite_ntfy boolean := false;
+  v_permite_bairros boolean := false;
 begin
   if coalesce(current_setting('request.jwt.claim.role', true), '') = 'authenticated' then
     new.plano := old.plano;
@@ -140,8 +173,9 @@ begin
     select
       coalesce(p.permite_dominio_proprio, false),
       coalesce(p.permite_mp_online, false),
-      coalesce(p.permite_ntfy, false)
-    into v_permite_dominio, v_permite_mp, v_permite_ntfy
+      coalesce(p.permite_ntfy, false),
+      coalesce(p.permite_taxa_bairros, false)
+    into v_permite_dominio, v_permite_mp, v_permite_ntfy, v_permite_bairros
     from public.planos_saas p
     where p.codigo = old.plano;
 
@@ -157,6 +191,10 @@ begin
 
     if not coalesce(v_permite_ntfy, false) then
       new.ntfy_topic := old.ntfy_topic;
+    end if;
+
+    if not coalesce(v_permite_bairros, false) then
+      new.modo_taxa_entrega := 'fixa';
     end if;
   end if;
   return new;
@@ -234,6 +272,25 @@ $$;
 revoke all on function public.loja_permite_cupons(uuid) from public;
 grant execute on function public.loja_permite_cupons(uuid) to authenticated;
 
+create or replace function public.loja_permite_bairros(p_loja_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.lojas l
+    join public.planos_saas p on p.codigo = l.plano
+    where l.id = p_loja_id
+      and coalesce(p.permite_taxa_bairros, false) = true
+  );
+$$;
+
+revoke all on function public.loja_permite_bairros(uuid) from public;
+grant execute on function public.loja_permite_bairros(uuid) to authenticated;
+
 -- ----------------------------------------------------------------------------
 -- 3.5 TABELA DE PLANOS SAAS (CRIADA ANTES DA VIEW lojas_publicas)
 -- ----------------------------------------------------------------------------
@@ -251,6 +308,7 @@ create table if not exists public.planos_saas (
   permite_cupons boolean not null default false,
   permite_recompra_notif boolean not null default false,
   suporte_24h_prioritario boolean not null default false,
+  permite_taxa_bairros boolean not null default false,
   destaque boolean not null default false,
   beneficios jsonb not null default '[]'::jsonb,
   ativo boolean not null default true,
@@ -262,7 +320,7 @@ insert into public.planos_saas (
   codigo, nome, descricao, preco_mensal, dias_ciclo, limite_produtos,
   permite_dominio_proprio, permite_mp_online, permite_ntfy,
   permite_cupons, permite_recompra_notif, suporte_24h_prioritario,
-  destaque, beneficios, ativo, ordem
+  permite_taxa_bairros, destaque, beneficios, ativo, ordem
 )
 values
   (
@@ -279,6 +337,7 @@ values
     false,
     false,
     false,
+    false,
     '["Até 50 produtos cadastrados", "Login do cliente + Histórico de pedidos", "Sinalizador de pedidos ao vivo no painel", "Pagamento na Entrega (Dinheiro / Maquininha)"]'::jsonb,
     true,
     1
@@ -286,7 +345,7 @@ values
   (
     'pro',
     'Plano Pro',
-    'Produtos ilimitados, domínio próprio, MP Online e cupons de desconto.',
+    'Produtos ilimitados, domínio próprio, MP Online, taxas por bairro e cupons.',
     89.90,
     30,
     null,
@@ -297,7 +356,8 @@ values
     false,
     false,
     true,
-    '["Produtos ilimitados", "Domínio próprio (sualoja.com.br)", "Mercado Pago Online (Pix e Cartão no site)", "Cupons de desconto promocionais"]'::jsonb,
+    true,
+    '["Produtos ilimitados", "Domínio próprio (sualoja.com.br)", "Mercado Pago Online (Pix e Cartão no site)", "Taxas de entrega por bairro e cupons"]'::jsonb,
     true,
     2
   ),
@@ -308,6 +368,7 @@ values
     149.90,
     30,
     null,
+    true,
     true,
     true,
     true,
@@ -378,6 +439,11 @@ select
   ) as aceita_pagamento_online,
   coalesce(p.permite_cupons, false) as aceita_cupons,
   coalesce(p.permite_recompra_notif, false) as aceita_notificacao_recompra,
+  coalesce(p.permite_taxa_bairros, false) as aceita_taxa_bairros,
+  case
+    when coalesce(p.permite_taxa_bairros, false) then coalesce(l.modo_taxa_entrega, 'fixa')
+    else 'fixa'
+  end as modo_taxa_entrega,
   l.aberto,
   l.mensagem_fechado,
   l.ativo,
@@ -746,11 +812,73 @@ create table if not exists public.saas_config (
   id integer primary key default 1 check (id = 1),
   permitir_auto_cadastro boolean not null default true,
   manutencao_global boolean not null default false,
+  dias_teste_gratis integer not null default 7 check (dias_teste_gratis >= 0 and dias_teste_gratis <= 90),
+  plano_teste_gratis text not null default 'pro' check (plano_teste_gratis in ('basico', 'pro', 'enterprise')),
   mensagem_manutencao text not null default 'Plataforma em manutenção programada. Voltamos em instantes!',
   aviso_global_lojistas text not null default '',
   whatsapp_suporte_saas text not null default '',
   updated_at timestamptz not null default timezone('utc', now())
 );
+
+-- ----------------------------------------------------------------------------
+-- 8.5 TAXAS DE ENTREGA POR BAIRRO (EXCLUSIVO PRO E ENTERPRISE)
+-- ----------------------------------------------------------------------------
+
+create table if not exists public.bairros_entrega (
+  id uuid primary key default gen_random_uuid(),
+  loja_id uuid not null references public.lojas(id) on delete cascade,
+  nome text not null,
+  taxa numeric(10, 2) not null default 0 check (taxa >= 0),
+  frete_gratis_acima numeric(10, 2) check (frete_gratis_acima is null or frete_gratis_acima >= 0),
+  tempo_estimado text not null default '',
+  ativo boolean not null default true,
+  created_at timestamptz not null default timezone('utc', now()),
+  updated_at timestamptz not null default timezone('utc', now())
+);
+
+create index if not exists idx_bairros_entrega_loja
+  on public.bairros_entrega(loja_id, ativo, nome);
+
+drop trigger if exists trg_bairros_entrega_updated_at on public.bairros_entrega;
+create trigger trg_bairros_entrega_updated_at
+  before update on public.bairros_entrega
+  for each row execute function public.set_updated_at();
+
+alter table public.bairros_entrega enable row level security;
+
+grant select on public.bairros_entrega to anon, authenticated;
+grant insert, update, delete on public.bairros_entrega to authenticated;
+
+drop policy if exists "bairros_public_select" on public.bairros_entrega;
+create policy "bairros_public_select"
+  on public.bairros_entrega for select
+  to anon, authenticated
+  using (ativo = true and public.is_loja_ativa(loja_id));
+
+drop policy if exists "bairros_owner_select" on public.bairros_entrega;
+create policy "bairros_owner_select"
+  on public.bairros_entrega for select
+  to authenticated
+  using (public.user_owns_loja(loja_id));
+
+drop policy if exists "bairros_owner_insert" on public.bairros_entrega;
+create policy "bairros_owner_insert"
+  on public.bairros_entrega for insert
+  to authenticated
+  with check (public.user_owns_loja(loja_id) and public.loja_permite_bairros(loja_id));
+
+drop policy if exists "bairros_owner_update" on public.bairros_entrega;
+create policy "bairros_owner_update"
+  on public.bairros_entrega for update
+  to authenticated
+  using (public.user_owns_loja(loja_id) and public.loja_permite_bairros(loja_id))
+  with check (public.user_owns_loja(loja_id) and public.loja_permite_bairros(loja_id));
+
+drop policy if exists "bairros_owner_delete" on public.bairros_entrega;
+create policy "bairros_owner_delete"
+  on public.bairros_entrega for delete
+  to authenticated
+  using (public.user_owns_loja(loja_id) and public.loja_permite_bairros(loja_id));
 
 insert into public.saas_config (id)
 values (1)

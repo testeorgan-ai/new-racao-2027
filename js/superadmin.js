@@ -49,6 +49,8 @@
       "saConfigForm",
       "saPermitirCadastro",
       "saManutencaoGlobal",
+      "saDiasTesteGratis",
+      "saPlanoTesteGratis",
       "saMensagemManutencao",
       "saAvisoLojistas",
       "saWhatsappSuporte",
@@ -244,6 +246,7 @@
                   <h3>${escapeHTML(l.nome)}</h3>
                   <span class="badge ${l.ativo ? "badge-pago" : "badge-cancelado"}">${l.ativo ? "Ativa" : "Suspensa"}</span>
                   <span class="badge ${l.aberto ? "badge-aguardando_preparo" : "badge-pendente"}">${l.aberto ? "Aberta" : "Fechada"}</span>
+                  ${l.status_assinatura === "trial" ? `<span class="badge badge-aguardando_preparo">🎁 TRIAL</span>` : ""}
                   <span class="badge badge-em_preparo">Plano: ${escapeHTML(String(l.plano || "basico").toUpperCase())}</span>
                   ${isExpired ? `<span class="badge badge-cancelado">Assinatura Vencida</span>` : ""}
                 </div>
@@ -362,6 +365,10 @@
                 <span>Suporte 24h Prioritário</span>
               </label>
               <label class="checkbox-row">
+                <input type="checkbox" name="permite_taxa_bairros" ${p.permite_taxa_bairros ? "checked" : ""} />
+                <span>Permite Taxa por Bairro</span>
+              </label>
+              <label class="checkbox-row">
                 <input type="checkbox" name="destaque" ${p.destaque ? "checked" : ""} />
                 <span>Plano Recomendado</span>
               </label>
@@ -457,6 +464,8 @@
     const cfg = overviewData.saasConfig || {};
     if (dom.saPermitirCadastro) dom.saPermitirCadastro.checked = cfg.permitir_auto_cadastro !== false;
     if (dom.saManutencaoGlobal) dom.saManutencaoGlobal.checked = Boolean(cfg.manutencao_global);
+    if (dom.saDiasTesteGratis) dom.saDiasTesteGratis.value = cfg.dias_teste_gratis ?? 7;
+    if (dom.saPlanoTesteGratis) dom.saPlanoTesteGratis.value = cfg.plano_teste_gratis || "pro";
     if (dom.saMensagemManutencao) dom.saMensagemManutencao.value = cfg.mensagem_manutencao || "";
     if (dom.saAvisoLojistas) dom.saAvisoLojistas.value = cfg.aviso_global_lojistas || "";
     if (dom.saWhatsappSuporte) dom.saWhatsappSuporte.value = cfg.whatsapp_suporte_saas || "";
@@ -694,6 +703,8 @@
           action: "update_saas_config",
           permitir_auto_cadastro: dom.saPermitirCadastro.checked,
           manutencao_global: dom.saManutencaoGlobal.checked,
+          dias_teste_gratis: dom.saDiasTesteGratis?.value ?? 7,
+          plano_teste_gratis: dom.saPlanoTesteGratis?.value || "pro",
           mensagem_manutencao: dom.saMensagemManutencao.value,
           aviso_global_lojistas: dom.saAvisoLojistas.value,
           whatsapp_suporte_saas: dom.saWhatsappSuporte.value
@@ -737,6 +748,7 @@
           permite_cupons: form.querySelector('[name="permite_cupons"]')?.checked,
           permite_recompra_notif: form.querySelector('[name="permite_recompra_notif"]')?.checked,
           suporte_24h_prioritario: form.querySelector('[name="suporte_24h_prioritario"]')?.checked,
+          permite_taxa_bairros: form.querySelector('[name="permite_taxa_bairros"]')?.checked,
           destaque: form.querySelector('[name="destaque"]')?.checked,
           ativo: form.querySelector('[name="ativo"]')?.checked
         });

@@ -54,6 +54,7 @@
   let loadedPlans = FALLBACK_PLANS;
   let currentAllowSelfSignup = true;
   let currentSupportWhatsappUrl = "#";
+  let currentTrialDays = 7;
 
   function cacheDOM() {
     const ids = [
@@ -124,6 +125,11 @@
               ${p.destaque ? `<span class="lp-plan-badge">Mais Escolhido</span>` : ""}
             </div>
             <p class="lp-plan-desc">${escapeHTML(p.descricao || "")}</p>
+            ${
+              allowSelfSignup && currentTrialDays > 0
+                ? `<div class="lp-plan-price-sub" style="margin-top:0;">🎁 ${currentTrialDays} dias grátis para testar antes de assinar</div>`
+                : ""
+            }
             ${priceHtml}
             <ul class="lp-plan-list">
               ${benefits.map((b) => `<li>${escapeHTML(b)}</li>`).join("")}
@@ -135,9 +141,11 @@
             >
               ${
                 allowSelfSignup
-                  ? isAnual
-                    ? `Começar Anual — 2 meses grátis →`
-                    : `Começar com ${escapeHTML(p.nome)} →`
+                  ? currentTrialDays > 0
+                    ? `Testar ${currentTrialDays} dias grátis →`
+                    : isAnual
+                      ? `Começar Anual — 2 meses grátis →`
+                      : `Começar com ${escapeHTML(p.nome)} →`
                   : "Solicitar Liberação no WhatsApp"
               }
             </a>
@@ -167,18 +175,30 @@
     let plans = FALLBACK_PLANS;
     let allowSelfSignup = true;
     let whatsappUrl = "#";
+    let trialDays = 7;
 
     const client = window.supabaseClient;
     if (client) {
       try {
-        const [plansRes, cfgRes] = await Promise.all([
-          client.from("planos_saas").select("*").eq("ativo", true).order("ordem", { ascending: true }),
-          client
+        let cfgRes = await client
+          .from("saas_config")
+          .select("permitir_auto_cadastro, whatsapp_suporte_saas, dias_teste_gratis, plano_teste_gratis")
+          .eq("id", 1)
+          .maybeSingle();
+
+        if (cfgRes.error) {
+          cfgRes = await client
             .from("saas_config")
             .select("permitir_auto_cadastro, whatsapp_suporte_saas")
             .eq("id", 1)
-            .maybeSingle()
-        ]);
+            .maybeSingle();
+        }
+
+        const plansRes = await client
+          .from("planos_saas")
+          .select("*")
+          .eq("ativo", true)
+          .order("ordem", { ascending: true });
 
         if (Array.isArray(plansRes.data) && plansRes.data.length > 0) {
           plans = plansRes.data;
@@ -186,6 +206,9 @@
 
         if (cfgRes.data) {
           allowSelfSignup = cfgRes.data.permitir_auto_cadastro !== false;
+          if (cfgRes.data.dias_teste_gratis !== undefined && cfgRes.data.dias_teste_gratis !== null) {
+            trialDays = Math.max(0, Number(cfgRes.data.dias_teste_gratis || 0));
+          }
           const rawPhone = String(cfgRes.data.whatsapp_suporte_saas || "").trim();
           if (rawPhone) {
             whatsappUrl = buildWhatsAppUrl(
@@ -200,6 +223,13 @@
     loadedPlans = plans;
     currentAllowSelfSignup = allowSelfSignup;
     currentSupportWhatsappUrl = whatsappUrl;
+    currentTrialDays = trialDays;
+
+    if (allowSelfSignup && trialDays > 0) {
+      if (dom.lpNavCta) dom.lpNavCta.textContent = `Testar ${trialDays} Dias Grátis`;
+      if (dom.lpHeroPrimaryCta) dom.lpHeroPrimaryCta.textContent = `Testar ${trialDays} Dias Grátis Agora →`;
+      if (dom.lpFinalCtaBtn) dom.lpFinalCtaBtn.textContent = `Criar Loja e Testar ${trialDays} Dias Grátis →`;
+    }
 
     if (whatsappUrl !== "#") {
       if (dom.lpWhatsappBtn) {
