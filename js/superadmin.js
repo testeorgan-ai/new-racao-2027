@@ -271,7 +271,8 @@
 
             <div class="sa-store-actions">
               <button type="button" class="btn btn-outline btn-sm" data-sa-edit="${escapeHTML(l.id)}">✏️ Editar Tudo</button>
-              <button type="button" class="btn btn-primary btn-sm" data-sa-extend="${escapeHTML(l.id)}">✅ +30 dias</button>
+              <button type="button" class="btn btn-primary btn-sm" data-sa-extend="${escapeHTML(l.id)}" data-sa-extend-days="30">✅ +30 dias</button>
+              <button type="button" class="btn btn-outline btn-sm" data-sa-extend="${escapeHTML(l.id)}" data-sa-extend-days="365">🎁 +1 ano (365d)</button>
               <button type="button" class="btn ${l.ativo ? "btn-danger" : "btn-primary"} btn-sm" data-sa-toggle="ativo" data-sa-id="${escapeHTML(l.id)}" data-sa-next="${!l.ativo}">
                 ${l.ativo ? "⏸ Suspender Loja" : "▶ Reativar Loja"}
               </button>
@@ -315,8 +316,9 @@
               <input type="text" name="nome" value="${escapeHTML(p.nome)}" required />
             </div>
             <div class="form-group">
-              <label>Preço (R$)</label>
+              <label>Preço Mensal (R$)</label>
               <input type="number" step="0.01" min="1" name="preco_mensal" value="${p.preco_mensal}" required />
+              <small class="field-hint" data-annual-preview>Anual (10x — 2 meses grátis): ${formatBRL(Number(p.preco_mensal || 0) * 10)} (365 dias)</small>
             </div>
             <div class="form-group">
               <label>Ciclo (dias)</label>
@@ -380,12 +382,16 @@
     }
 
     dom.saInvoicesList.innerHTML = faturas
-      .map(
-        (f) => `
+      .map((f) => {
+        const isAnnualInv = f.periodo === "anual" || Number(f.dias_ciclo || 30) >= 360;
+        return `
         <div class="admin-order-card">
           <div class="order-top">
             <div>
-              <strong>${escapeHTML(f.loja_nome)}</strong> • ${escapeHTML(f.plano_nome)} (${f.dias_ciclo} dias)
+              <strong>${escapeHTML(f.loja_nome)}</strong> • ${escapeHTML(f.plano_nome)}
+              <span class="badge ${isAnnualInv ? "badge-pago" : "badge-em_preparo"}" style="margin-left:6px;">
+                ${isAnnualInv ? "ANUAL" : "MENSAL"} • ${f.dias_ciclo} dias
+              </span>
               <div style="font-size:0.78rem;color:var(--text-muted);margin-top:2px;">
                 Criada em ${new Date(f.created_at).toLocaleString("pt-BR")}
                 ${f.mp_payment_id ? ` • MP #${escapeHTML(f.mp_payment_id)}` : ""}
@@ -396,8 +402,8 @@
               <div style="font-weight:800;margin-top:4px;">${formatBRL(f.valor)}</div>
             </div>
           </div>
-        </div>`
-      )
+        </div>`;
+      })
       .join("");
   }
 
@@ -534,9 +540,10 @@
       const extendBtn = e.target.closest("[data-sa-extend]");
       if (extendBtn) {
         const lojaId = extendBtn.getAttribute("data-sa-extend");
+        const dias = Math.max(1, parseInt(extendBtn.getAttribute("data-sa-extend-days") || "30", 10) || 30);
         try {
-          const r = await apiRequest("POST", { action: "manual_extend_subscription", loja_id: lojaId, dias: 30 });
-          showToast("Assinatura estendida!", `Ativa até ${r.assinatura_valida_ate}`, "success");
+          const r = await apiRequest("POST", { action: "manual_extend_subscription", loja_id: lojaId, dias });
+          showToast("Assinatura estendida!", `+${dias} dias — ativa até ${r.assinatura_valida_ate}`, "success");
           await loadOverview();
         } catch (err) {
           showToast("Erro ao estender", err.message, "error");
@@ -698,6 +705,15 @@
       } finally {
         if (dom.btnSaveSaConfig) dom.btnSaveSaConfig.disabled = false;
       }
+    });
+
+    dom.saPlansEditorList?.addEventListener("input", (e) => {
+      if (e.target.name !== "preco_mensal") return;
+      const form = e.target.closest("[data-plan-form]");
+      const preview = form?.querySelector("[data-annual-preview]");
+      if (!preview) return;
+      const monthly = Math.max(0, Number(e.target.value || 0));
+      preview.textContent = `Anual (10x — 2 meses grátis): ${formatBRL(monthly * 10)} (365 dias)`;
     });
 
     dom.saPlansEditorList?.addEventListener("submit", async (e) => {

@@ -550,6 +550,14 @@
         <div class="admin-panel" style="margin-bottom:24px;">
           <h2>Status da Assinatura</h2>
           <div id="currentPlanSummaryCard"></div>
+          <div class="billing-toggle-wrap">
+            <div id="adminBillingToggle" class="billing-toggle" role="tablist" aria-label="Período da assinatura">
+              <button type="button" class="billing-toggle-btn" data-admin-billing="mensal" role="tab" aria-selected="false">Mensal (30 dias)</button>
+              <button type="button" class="billing-toggle-btn is-active" data-admin-billing="anual" role="tab" aria-selected="true">
+                Anual (365 dias) <span class="billing-save-pill">🎁 2 meses grátis</span>
+              </button>
+            </div>
+          </div>
           <div id="plansGridContainer" class="plans-grid"></div>
         </div>
 

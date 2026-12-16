@@ -154,6 +154,7 @@ module.exports = async (req, res) => {
     const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
     const lojaId = String(body.loja_id || "").trim();
     const planoCodigo = String(body.plano_codigo || "").trim().toLowerCase();
+    const periodo = String(body.periodo || "mensal").trim().toLowerCase() === "anual" ? "anual" : "mensal";
 
     const auth = await authenticateMerchantStoreOwner(req, lojaId);
     if (!auth.ok) return res.status(auth.status).json({ error: auth.error });
@@ -172,19 +173,45 @@ module.exports = async (req, res) => {
       return res.status(404).json({ error: "Plano não encontrado ou inativo." });
     }
 
-    const valor = roundMoney(plano.preco_mensal);
-    const insertRes = await fetch(`${auth.supabaseUrl}/rest/v1/assinaturas_pagamentos`, {
+    const isAnual = periodo === "anual";
+    const valor = isAnual
+      ? roundMoney(Number(plano.preco_mensal) * 10)
+      : roundMoney(plano.preco_mensal);
+    const diasCiclo = isAnual ? 365 : (plano.dias_ciclo || 30);
+    const planoNomeFatura = isAnual ? `${plano.nome} (Anual — 2 meses grátis)` : plano.nome;
+
+    const invoicePayload = {
+      loja_id: auth.loja.id,
+      plano_codigo: plano.codigo,
+      plano_nome: planoNomeFatura,
+      valor,
+      dias_ciclo: diasCiclo,
+      periodo,
+      status: "pendente"
+    };
+
+    let insertRes = await fetch(`${auth.supabaseUrl}/rest/v1/assinaturas_pagamentos`, {
       method: "POST",
       headers: buildSupabaseHeaders(auth.serviceKey, true),
-      body: JSON.stringify({
-        loja_id: auth.loja.id,
-        plano_codigo: plano.codigo,
-        plano_nome: plano.nome,
-        valor,
-        dias_ciclo: plano.dias_ciclo || 30,
-        status: "pendente"
-      })
+      body: JSON.stringify(invoicePayload)
     });
+
+    if (!insertRes.ok) {
+      const errTxt = await insertRes.text().catch(() => "");
+      const missingPeriodoColumn =
+        /periodo|PGRST204|42703/i.test(errTxt);
+      if (missingPeriodoColumn) {
+        const legacyPayload = { ...invoicePayload };
+        delete legacyPayload.periodo;
+        insertRes = await fetch(`${auth.supabaseUrl}/rest/v1/assinaturas_pagamentos`, {
+          method: "POST",
+          headers: buildSupabaseHeaders(auth.serviceKey, true),
+          body: JSON.stringify(legacyPayload)
+        });
+      } else {
+        throw new Error(`Erro ao registrar fatura (${insertRes.status}): ${errTxt}`);
+      }
+    }
 
     if (!insertRes.ok) {
       const txt = await insertRes.text().catch(() => "");
@@ -203,8 +230,8 @@ module.exports = async (req, res) => {
     const prefPayload = {
       items: [
         {
-          id: plano.codigo,
-          title: `${plano.nome} — ${auth.loja.nome} (${plano.dias_ciclo || 30} dias)`,
+          id: `${plano.codigo}-${periodo}`,
+          title: `${planoNomeFatura} — ${auth.loja.nome} (${diasCiclo} dias)`,
           quantity: 1,
           currency_id: "BRL",
           unit_price: valor
@@ -260,7 +287,9 @@ module.exports = async (req, res) => {
       ok: true,
       fatura_id: fatura.id,
       checkout_url: prefData.init_point,
-      valor
+      valor,
+      periodo,
+      dias_ciclo: diasCiclo
     });
   } catch (err) {
     console.error("Erro em /api/saas-checkout:", err);

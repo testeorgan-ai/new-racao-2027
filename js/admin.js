@@ -41,6 +41,7 @@
   let ordersPollingTimer = null;
   let orderSoundEnabled = true;
   let saasSupportPhoneRaw = "";
+  let selectedBillingPeriod = "anual";
 
   const dom = {};
 
@@ -83,6 +84,7 @@
       "storePublicUrlPreview",
       "btnCopyStoreUrl",
       "tabAssinatura",
+      "adminBillingToggle",
       "currentPlanSummaryCard",
       "plansGridContainer",
       "invoicesHistoryList",
@@ -1268,6 +1270,18 @@
 
     dom.btnGoToPlansTab?.addEventListener("click", () => switchAdminTab("assinatura"));
 
+    dom.adminBillingToggle?.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-admin-billing]");
+      if (!btn) return;
+      const period = btn.getAttribute("data-admin-billing");
+      if (period !== "mensal" && period !== "anual") return;
+      selectedBillingPeriod = period;
+      try {
+        sessionStorage.setItem("petdelivery_selected_periodo", period);
+      } catch (_) {}
+      renderSubscriptionBannerAndPlans();
+    });
+
     dom.plansGridContainer?.addEventListener("click", async (e) => {
       const btn = e.target.closest("[data-subscribe-plan]");
       if (!btn || !currentLoja) return;
@@ -1845,7 +1859,16 @@
         </div>`;
     }
 
+    if (dom.adminBillingToggle) {
+      dom.adminBillingToggle.querySelectorAll("[data-admin-billing]").forEach((btn) => {
+        const active = btn.getAttribute("data-admin-billing") === selectedBillingPeriod;
+        btn.classList.toggle("is-active", active);
+        btn.setAttribute("aria-selected", active ? "true" : "false");
+      });
+    }
+
     if (dom.plansGridContainer) {
+      const isAnual = selectedBillingPeriod === "anual";
       if (saasPlans.length === 0) {
         dom.plansGridContainer.innerHTML = `<p class="results-subtitle">Nenhum plano disponível no momento.</p>`;
       } else {
@@ -1853,6 +1876,33 @@
           .map((p) => {
             const beneficios = Array.isArray(p.beneficios) ? p.beneficios : [];
             const isCurrent = unlocked && currentLoja.plano === p.codigo;
+            const monthly = Number(p.preco_mensal || 0);
+            const annualTotal = monthly * 10;
+            const regularAnnual = monthly * 12;
+            const savings = monthly * 2;
+            const monthlyEq = annualTotal / 12;
+
+            const priceHtml = isAnual
+              ? `
+                <div class="plan-price">
+                  <div class="plan-price-strike">De ${formatBRL(regularAnnual)}/ano</div>
+                  <div>${formatBRL(annualTotal)} <span>/ ano (365 dias)</span></div>
+                  <div class="plan-price-sub">Equivale a ${formatBRL(monthlyEq)}/mês • 🎁 Economize ${formatBRL(savings)} (2 meses grátis)</div>
+                </div>`
+              : `
+                <div class="plan-price">
+                  <div>${formatBRL(monthly)} <span>/ ${p.dias_ciclo || 30} dias</span></div>
+                  <div class="plan-price-sub">No anual: ${formatBRL(annualTotal)}/ano (2 meses grátis)</div>
+                </div>`;
+
+            const ctaLabel = isAnual
+              ? isCurrent
+                ? "Renovar +1 ano (2 meses grátis)"
+                : "Assinar Anual — 2 meses grátis"
+              : isCurrent
+                ? "Renovar +30 dias (Pix / Cartão)"
+                : "Assinar Mensal (Pix / Cartão)";
+
             return `
               <div class="plan-card ${p.destaque ? "is-featured" : ""}">
                 <div>
@@ -1862,12 +1912,12 @@
                   </div>
                   <p style="font-size:0.84rem;color:var(--text-muted);margin-top:4px;">${escapeHTML(p.descricao || "")}</p>
                 </div>
-                <div class="plan-price">${formatBRL(p.preco_mensal)} <span>/ ${p.dias_ciclo || 30} dias</span></div>
+                ${priceHtml}
                 <ul class="plan-features-list">
                   ${beneficios.map((b) => `<li>${escapeHTML(b)}</li>`).join("")}
                 </ul>
                 <button type="button" class="btn btn-primary btn-full" data-subscribe-plan="${escapeHTML(p.codigo)}">
-                  ${isCurrent ? "Renovar +30 dias (Pix / Cartão)" : "Assinar Agora (Pix / Cartão)"}
+                  ${escapeHTML(ctaLabel)}
                 </button>
               </div>`;
           })
@@ -1880,13 +1930,20 @@
         dom.invoicesHistoryList.innerHTML = `<p class="results-subtitle">Nenhuma fatura gerada até o momento.</p>`;
       } else {
         dom.invoicesHistoryList.innerHTML = storeInvoices
-          .map(
-            (f) => `
+          .map((f) => {
+            const isAnnualInv = f.periodo === "anual" || Number(f.dias_ciclo || 30) >= 360;
+            const periodBadge = isAnnualInv
+              ? `<span class="badge badge-pago">ANUAL • ${f.dias_ciclo || 365} dias</span>`
+              : `<span class="badge badge-em_preparo">MENSAL • ${f.dias_ciclo || 30} dias</span>`;
+            return `
             <div class="invoice-row">
               <div>
-                <strong>${escapeHTML(f.plano_nome)}</strong> — ${formatBRL(f.valor)}
-                <div style="font-size:0.78rem;color:var(--text-muted);">
-                  ${new Date(f.created_at).toLocaleString("pt-BR")}
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <strong>${escapeHTML(f.plano_nome)}</strong>
+                  ${periodBadge}
+                </div>
+                <div style="font-size:0.78rem;color:var(--text-muted);margin-top:4px;">
+                  ${formatBRL(f.valor)} • ${new Date(f.created_at).toLocaleString("pt-BR")}
                 </div>
               </div>
               <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
@@ -1902,8 +1959,8 @@
                     : ""
                 }
               </div>
-            </div>`
-          )
+            </div>`;
+          })
           .join("");
       }
     }
@@ -1928,7 +1985,8 @@
           },
           body: JSON.stringify({
             loja_id: currentLoja.id,
-            plano_codigo: planoCodigo
+            plano_codigo: planoCodigo,
+            periodo: selectedBillingPeriod
           })
         },
         20000
@@ -2044,6 +2102,20 @@
 
   async function init() {
     cacheDOM();
+
+    try {
+      const urlPeriodo = new URLSearchParams(window.location.search).get("periodo");
+      if (urlPeriodo === "mensal" || urlPeriodo === "anual") {
+        selectedBillingPeriod = urlPeriodo;
+        sessionStorage.setItem("petdelivery_selected_periodo", urlPeriodo);
+      } else {
+        const savedPeriodo = sessionStorage.getItem("petdelivery_selected_periodo");
+        if (savedPeriodo === "mensal" || savedPeriodo === "anual") {
+          selectedBillingPeriod = savedPeriodo;
+        }
+      }
+    } catch (_) {}
+
     bindEvents();
 
     try {

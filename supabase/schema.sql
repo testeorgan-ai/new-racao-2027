@@ -783,6 +783,7 @@ create table if not exists public.assinaturas_pagamentos (
   plano_nome text not null,
   valor numeric(10, 2) not null check (valor > 0),
   dias_ciclo integer not null default 30 check (dias_ciclo > 0),
+  periodo text not null default 'mensal' check (periodo in ('mensal', 'anual')),
   status text not null default 'pendente' check (status in ('pendente', 'pago', 'cancelado', 'expirado')),
   mp_preference_id text,
   mp_payment_id text,

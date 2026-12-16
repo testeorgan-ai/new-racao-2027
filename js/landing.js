@@ -14,15 +14,15 @@
       destaque: false,
       beneficios: [
         "Até 50 produtos cadastrados",
-        "Link exclusivo (?loja=sua-loja)",
-        "Entrega local via motoboy e retirada grátis",
+        "Login do cliente + Histórico de pedidos",
+        "Sinalizador de pedidos ao vivo no painel",
         "Pagamento na Entrega (Dinheiro / Maquininha)"
       ]
     },
     {
       codigo: "pro",
       nome: "Plano Pro",
-      descricao: "Produtos ilimitados, domínio próprio, MP Online e notificações no App.",
+      descricao: "Produtos ilimitados, domínio próprio, MP Online e cupons de desconto.",
       preco_mensal: 89.9,
       dias_ciclo: 30,
       destaque: true,
@@ -30,26 +30,30 @@
         "Produtos ilimitados",
         "Domínio próprio (sualoja.com.br)",
         "Mercado Pago Online (Pix e Cartão no site)",
-        "Notificações instantâneas no App (ntfy)"
+        "Cupons de desconto promocionais"
       ]
     },
     {
       codigo: "enterprise",
       nome: "Plano Enterprise",
-      descricao: "Para grandes pet shops, redes ou implantação assistida completa.",
+      descricao: "Notificações no app, lembrete automático de recompra e suporte 24h prioritário.",
       preco_mensal: 149.9,
       dias_ciclo: 30,
       destaque: false,
       beneficios: [
         "Tudo do Plano Pro sem limites",
-        "Domínio próprio e Mercado Pago Online",
         "Notificações instantâneas no App (ntfy)",
-        "Apoio dedicado na configuração de MP e DNS"
+        "Lembretes automáticos de recompra (Push + WhatsApp)",
+        "Suporte 24h com prioridade máxima"
       ]
     }
   ];
 
   const dom = {};
+  let selectedBillingPeriod = "anual";
+  let loadedPlans = FALLBACK_PLANS;
+  let currentAllowSelfSignup = true;
+  let currentSupportWhatsappUrl = "#";
 
   function cacheDOM() {
     const ids = [
@@ -58,6 +62,7 @@
       "lpHeroPrimaryCta",
       "lpWhatsappBtn",
       "lpRegistrationPausedNotice",
+      "lpBillingToggle",
       "lpPlansGrid",
       "lpFinalCtaBtn",
       "lpFooterYear",
@@ -68,19 +73,49 @@
     }
   }
 
+  function syncBillingToggleUI() {
+    if (!dom.lpBillingToggle) return;
+    dom.lpBillingToggle.querySelectorAll("[data-billing-period]").forEach((btn) => {
+      const active = btn.getAttribute("data-billing-period") === selectedBillingPeriod;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-selected", active ? "true" : "false");
+    });
+  }
+
   function renderPlans(plans, allowSelfSignup, supportWhatsappUrl) {
     if (!dom.lpPlansGrid) return;
     const list = Array.isArray(plans) && plans.length > 0 ? plans : FALLBACK_PLANS;
+    const isAnual = selectedBillingPeriod === "anual";
+    syncBillingToggleUI();
 
     dom.lpPlansGrid.innerHTML = list
       .map((p) => {
         const benefits = Array.isArray(p.beneficios) ? p.beneficios : [];
+        const monthly = Number(p.preco_mensal || 0);
+        const annualTotal = monthly * 10;
+        const regularAnnual = monthly * 12;
+        const savings = monthly * 2;
+        const monthlyEq = annualTotal / 12;
+
         const targetHref = allowSelfSignup
-          ? `/admin?modo=cadastro&plano=${encodeURIComponent(p.codigo)}`
+          ? `/admin?modo=cadastro&plano=${encodeURIComponent(p.codigo)}&periodo=${encodeURIComponent(selectedBillingPeriod)}`
           : supportWhatsappUrl && supportWhatsappUrl !== "#"
             ? supportWhatsappUrl
             : "/admin";
         const isExternal = !allowSelfSignup && supportWhatsappUrl && supportWhatsappUrl !== "#";
+
+        const priceHtml = isAnual
+          ? `
+            <div class="lp-plan-price">
+              <div class="lp-plan-price-strike">De ${formatBRL(regularAnnual)}/ano</div>
+              <div>${formatBRL(annualTotal)} <span>/ ano (365 dias)</span></div>
+              <div class="lp-plan-price-sub">Equivale a ${formatBRL(monthlyEq)}/mês • 🎁 Economize ${formatBRL(savings)} (2 meses grátis)</div>
+            </div>`
+          : `
+            <div class="lp-plan-price">
+              <div>${formatBRL(monthly)} <span>/ ${p.dias_ciclo || 30} dias</span></div>
+              <div class="lp-plan-price-sub">Ou ${formatBRL(annualTotal)}/ano (2 meses grátis)</div>
+            </div>`;
 
         return `
           <article class="lp-plan-card ${p.destaque ? "is-featured" : ""}">
@@ -89,9 +124,7 @@
               ${p.destaque ? `<span class="lp-plan-badge">Mais Escolhido</span>` : ""}
             </div>
             <p class="lp-plan-desc">${escapeHTML(p.descricao || "")}</p>
-            <div class="lp-plan-price">
-              ${formatBRL(p.preco_mensal)} <span>/ ${p.dias_ciclo || 30} dias</span>
-            </div>
+            ${priceHtml}
             <ul class="lp-plan-list">
               ${benefits.map((b) => `<li>${escapeHTML(b)}</li>`).join("")}
             </ul>
@@ -100,7 +133,13 @@
               ${isExternal ? 'target="_blank" rel="noopener noreferrer"' : ""}
               class="btn ${p.destaque ? "btn-primary" : "btn-outline"} btn-full"
             >
-              ${allowSelfSignup ? `Começar com ${escapeHTML(p.nome)} →` : "Solicitar Liberação no WhatsApp"}
+              ${
+                allowSelfSignup
+                  ? isAnual
+                    ? `Começar Anual — 2 meses grátis →`
+                    : `Começar com ${escapeHTML(p.nome)} →`
+                  : "Solicitar Liberação no WhatsApp"
+              }
             </a>
           </article>`;
       })
@@ -109,6 +148,15 @@
 
   async function init() {
     cacheDOM();
+
+    dom.lpBillingToggle?.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-billing-period]");
+      if (!btn) return;
+      const period = btn.getAttribute("data-billing-period");
+      if (period !== "mensal" && period !== "anual") return;
+      selectedBillingPeriod = period;
+      renderPlans(loadedPlans, currentAllowSelfSignup, currentSupportWhatsappUrl);
+    });
 
     const platformName = String(window.PLATFORM_CONFIG?.platformName || "PetDelivery SaaS").trim();
     if (dom.lpBrandName) dom.lpBrandName.textContent = platformName;
@@ -149,6 +197,10 @@
       } catch (_) {}
     }
 
+    loadedPlans = plans;
+    currentAllowSelfSignup = allowSelfSignup;
+    currentSupportWhatsappUrl = whatsappUrl;
+
     if (whatsappUrl !== "#") {
       if (dom.lpWhatsappBtn) {
         dom.lpWhatsappBtn.href = whatsappUrl;
@@ -172,7 +224,7 @@
       }
     }
 
-    renderPlans(plans, allowSelfSignup, whatsappUrl);
+    renderPlans(loadedPlans, currentAllowSelfSignup, currentSupportWhatsappUrl);
   }
 
   document.addEventListener("DOMContentLoaded", init);
