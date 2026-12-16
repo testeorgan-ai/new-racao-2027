@@ -42,6 +42,7 @@
   let appliedCoupon = null;
   let customerSession = null;
   let customerRegisterMode = false;
+  let customerRecoveryMode = false;
   let lastCreatedCustomerWhatsapp = "";
   let paymentBrickController = null;
   let pixPollingTimer = null;
@@ -180,10 +181,14 @@
       "custAuthTitle",
       "custAuthSubtitle",
       "customerAuthForm",
+      "custEmailGroup",
       "custAuthEmail",
+      "custPasswordLabel",
       "custAuthPassword",
       "custAuthError",
       "btnCustAuthSubmit",
+      "custForgotWrap",
+      "btnCustForgotPassword",
       "btnToggleCustAuthMode",
       "customerOrdersModal",
       "closeCustomerOrdersModal",
@@ -1691,7 +1696,47 @@
     dom.customerAuthBtnLabel.textContent = customerSession?.user ? "Meus Pedidos" : "Entrar";
   }
 
+  function enterCustomerRecoveryMode() {
+    customerRecoveryMode = true;
+    customerRegisterMode = false;
+    dom.custEmailGroup?.classList.add("hidden");
+    dom.custForgotWrap?.classList.add("hidden");
+    dom.btnToggleCustAuthMode?.classList.add("hidden");
+    if (dom.custAuthEmail) dom.custAuthEmail.required = false;
+    if (dom.custAuthPassword) dom.custAuthPassword.value = "";
+    if (dom.custAuthTitle) dom.custAuthTitle.textContent = "Criar Nova Senha";
+    if (dom.custAuthSubtitle) {
+      dom.custAuthSubtitle.textContent = "Digite sua nova senha abaixo (mínimo 6 caracteres) para acessar seus pedidos.";
+    }
+    if (dom.custPasswordLabel) dom.custPasswordLabel.textContent = "Nova Senha *";
+    if (dom.btnCustAuthSubmit) dom.btnCustAuthSubmit.textContent = "Salvar Nova Senha";
+    dom.custAuthError?.classList.add("hidden");
+    dom.customerAuthModal?.classList.add("active");
+  }
+
+  function exitCustomerRecoveryMode() {
+    customerRecoveryMode = false;
+    dom.custEmailGroup?.classList.remove("hidden");
+    dom.custForgotWrap?.classList.toggle("hidden", customerRegisterMode);
+    dom.btnToggleCustAuthMode?.classList.remove("hidden");
+    if (dom.custAuthEmail) dom.custAuthEmail.required = true;
+    if (dom.custPasswordLabel) dom.custPasswordLabel.textContent = "Senha *";
+    if (dom.custAuthSubtitle) {
+      dom.custAuthSubtitle.textContent = "Acesse seu histórico de pedidos e repita compras em 1 clique.";
+    }
+    if (dom.custAuthTitle) {
+      dom.custAuthTitle.textContent = customerRegisterMode ? "Criar Conta de Cliente" : "Entrar na Minha Conta";
+    }
+    if (dom.btnCustAuthSubmit) {
+      dom.btnCustAuthSubmit.textContent = customerRegisterMode
+        ? "Criar Conta e Ver Pedidos"
+        : "Entrar e Ver Meus Pedidos";
+    }
+    dom.custAuthError?.classList.add("hidden");
+  }
+
   function toggleCustomerAuthMode() {
+    if (customerRecoveryMode) exitCustomerRecoveryMode();
     customerRegisterMode = !customerRegisterMode;
     if (dom.custAuthTitle) {
       dom.custAuthTitle.textContent = customerRegisterMode ? "Criar Conta de Cliente" : "Entrar na Minha Conta";
@@ -1706,7 +1751,50 @@
         ? "Já tenho conta? Fazer login"
         : "Primeira vez? Criar conta rápida de cliente";
     }
+    dom.custForgotWrap?.classList.toggle("hidden", customerRegisterMode);
     dom.custAuthError?.classList.add("hidden");
+  }
+
+  async function handleCustomerForgotPassword() {
+    const client = window.supabaseClient;
+    if (!client) return;
+
+    const email = String(dom.custAuthEmail?.value || "").trim();
+    if (!email || !email.includes("@")) {
+      if (dom.custAuthError) {
+        dom.custAuthError.textContent = "Digite seu e-mail acima e clique novamente em Esqueci minha senha.";
+        dom.custAuthError.classList.remove("hidden");
+      }
+      dom.custAuthEmail?.focus();
+      return;
+    }
+
+    dom.custAuthError?.classList.add("hidden");
+    if (dom.btnCustForgotPassword) dom.btnCustForgotPassword.disabled = true;
+
+    try {
+      const redirectUrl = new URL(window.location.href);
+      redirectUrl.searchParams.set("recuperar_senha", "1");
+      redirectUrl.hash = "";
+
+      const { error } = await client.auth.resetPasswordForEmail(email, {
+        redirectTo: redirectUrl.toString()
+      });
+      if (error) throw error;
+      showToast(
+        "Link de recuperação enviado!",
+        "Verifique seu e-mail (e spam) para cadastrar uma nova senha.",
+        "success",
+        7500
+      );
+    } catch (err) {
+      if (dom.custAuthError) {
+        dom.custAuthError.textContent = err.message || "Erro ao enviar e-mail de recuperação.";
+        dom.custAuthError.classList.remove("hidden");
+      }
+    } finally {
+      if (dom.btnCustForgotPassword) dom.btnCustForgotPassword.disabled = false;
+    }
   }
 
   async function openCustomerOrdersModal() {
@@ -2051,6 +2139,7 @@
     dom.closeCustomerAuthModal?.addEventListener("click", () => dom.customerAuthModal?.classList.remove("active"));
     dom.closeCustomerOrdersModal?.addEventListener("click", () => dom.customerOrdersModal?.classList.remove("active"));
     dom.btnToggleCustAuthMode?.addEventListener("click", toggleCustomerAuthMode);
+    dom.btnCustForgotPassword?.addEventListener("click", handleCustomerForgotPassword);
 
     dom.customerAuthForm?.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -2062,7 +2151,28 @@
       if (dom.btnCustAuthSubmit) dom.btnCustAuthSubmit.disabled = true;
 
       try {
-        if (customerRegisterMode) {
+        if (customerRecoveryMode) {
+          if (password.length < 6) {
+            throw new Error("A nova senha deve ter no mínimo 6 caracteres.");
+          }
+          const { error } = await client.auth.updateUser({ password });
+          if (error) throw error;
+
+          try {
+            const cleanUrl = new URL(window.location.href);
+            cleanUrl.searchParams.delete("recuperar_senha");
+            cleanUrl.hash = "";
+            window.history.replaceState({}, "", cleanUrl.toString());
+          } catch (_) {}
+
+          const { data: sessData } = await client.auth.getSession();
+          customerSession = sessData?.session || customerSession;
+          exitCustomerRecoveryMode();
+          updateCustomerAuthButtonUI();
+          dom.customerAuthModal?.classList.remove("active");
+          showToast("Senha atualizada!", "Sua nova senha já está ativa.", "success");
+          openCustomerOrdersModal();
+        } else if (customerRegisterMode) {
           const { data, error } = await client.auth.signUp({ email, password });
           if (error) throw error;
           if (data?.session) {
@@ -2121,13 +2231,28 @@
     loadCartFromStorage();
     renderCart();
 
-    // Restaura sessão do cliente se logado
+    // Restaura sessão do cliente se logado e trata retorno de redefinição de senha
     if (window.supabaseClient) {
       try {
+        const isRecoveryUrl =
+          window.location.hash.includes("type=recovery") ||
+          new URLSearchParams(window.location.search).get("recuperar_senha") === "1";
+
+        window.supabaseClient.auth.onAuthStateChange((event, session) => {
+          if (event === "PASSWORD_RECOVERY") {
+            customerSession = session;
+            updateCustomerAuthButtonUI();
+            enterCustomerRecoveryMode();
+          }
+        });
+
         const { data } = await window.supabaseClient.auth.getSession();
         if (data?.session) {
           customerSession = data.session;
           updateCustomerAuthButtonUI();
+          if (isRecoveryUrl) {
+            enterCustomerRecoveryMode();
+          }
         }
       } catch (_) {}
     }

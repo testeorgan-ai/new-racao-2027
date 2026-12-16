@@ -31,19 +31,25 @@
       <p id="authCardSubtitle" class="login-subtitle">Entre com sua conta Supabase para gerenciar sua loja, produtos e pedidos.</p>
 
       <form id="loginForm" class="checkout-form">
-        <div class="form-group">
+        <div id="adminEmailGroup" class="form-group">
           <label for="adminEmail">E-mail de acesso</label>
           <input type="email" id="adminEmail" required placeholder="seu@email.com.br" />
         </div>
         <div class="form-group">
-          <label for="adminPassword">Senha</label>
+          <label id="adminPasswordLabel" for="adminPassword">Senha</label>
           <input type="password" id="adminPassword" required placeholder="••••••••" minlength="6" />
         </div>
         <div id="loginError" class="age-denied-msg hidden"></div>
         <button type="submit" id="btnAuthSubmit" class="btn btn-primary btn-full">Entrar no Painel</button>
       </form>
 
-      <div style="text-align:center;margin-top:14px;">
+      <div id="forgotPasswordWrap" style="text-align:center;margin-top:12px;">
+        <button type="button" id="btnForgotPassword" class="btn-link-muted">
+          Esqueci minha senha
+        </button>
+      </div>
+
+      <div style="text-align:center;margin-top:10px;">
         <button type="button" id="btnToggleAuthMode" class="btn-link-muted">
           Não tem conta? Criar cadastro de lojista
         </button>

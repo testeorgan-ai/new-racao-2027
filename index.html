@@ -521,19 +521,25 @@
         </div>
 
         <form id="customerAuthForm" class="checkout-form">
-          <div class="form-group">
+          <div id="custEmailGroup" class="form-group">
             <label for="custAuthEmail">E-mail *</label>
             <input type="email" id="custAuthEmail" required placeholder="seu@email.com" />
           </div>
           <div class="form-group">
-            <label for="custAuthPassword">Senha *</label>
+            <label id="custPasswordLabel" for="custAuthPassword">Senha *</label>
             <input type="password" id="custAuthPassword" required minlength="6" placeholder="Mínimo 6 caracteres" />
           </div>
           <div id="custAuthError" class="age-denied-msg hidden"></div>
           <button type="submit" id="btnCustAuthSubmit" class="btn btn-primary btn-full">Entrar e Ver Meus Pedidos</button>
         </form>
 
-        <div style="text-align:center;margin-top:12px;">
+        <div id="custForgotWrap" style="text-align:center;margin-top:10px;">
+          <button type="button" id="btnCustForgotPassword" class="btn-link-muted">
+            Esqueci minha senha
+          </button>
+        </div>
+
+        <div style="text-align:center;margin-top:10px;">
           <button type="button" id="btnToggleCustAuthMode" class="btn-link-muted">
             Primeira vez? Criar conta rápida de cliente
           </button>

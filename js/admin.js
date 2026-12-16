@@ -35,6 +35,7 @@
   let storeCoupons = [];
   let editorVariations = [];
   let isRegisterMode = false;
+  let isPasswordRecoveryMode = false;
   let pendingOnboardingRedirect = false;
   let knownOrderIds = new Set();
   let ordersInitialLoaded = false;
@@ -59,10 +60,14 @@
       "authCardTitle",
       "authCardSubtitle",
       "loginForm",
+      "adminEmailGroup",
       "adminEmail",
+      "adminPasswordLabel",
       "adminPassword",
       "loginError",
       "btnAuthSubmit",
+      "forgotPasswordWrap",
+      "btnForgotPassword",
       "btnToggleAuthMode",
       "onboardingLojaSection",
       "onboardingLojaForm",
@@ -239,7 +244,48 @@
     dom.adminDashboard?.classList.remove("hidden");
   }
 
+  function enterAdminRecoveryMode() {
+    isPasswordRecoveryMode = true;
+    showAuthScreen();
+    dom.adminEmailGroup?.classList.add("hidden");
+    dom.forgotPasswordWrap?.classList.add("hidden");
+    dom.btnToggleAuthMode?.classList.add("hidden");
+    if (dom.adminEmail) dom.adminEmail.required = false;
+    if (dom.adminPassword) dom.adminPassword.value = "";
+    if (dom.authCardTitle) dom.authCardTitle.textContent = "Definir Nova Senha";
+    if (dom.authCardSubtitle) {
+      dom.authCardSubtitle.textContent = "Digite sua nova senha abaixo (mínimo 6 caracteres) para acessar sua loja.";
+    }
+    if (dom.adminPasswordLabel) dom.adminPasswordLabel.textContent = "Nova Senha";
+    if (dom.btnAuthSubmit) dom.btnAuthSubmit.textContent = "Salvar Nova Senha e Entrar";
+    dom.loginError?.classList.add("hidden");
+  }
+
+  function exitAdminRecoveryMode() {
+    isPasswordRecoveryMode = false;
+    dom.adminEmailGroup?.classList.remove("hidden");
+    dom.forgotPasswordWrap?.classList.toggle("hidden", isRegisterMode);
+    if (dom.btnToggleAuthMode && dom.btnToggleAuthMode.dataset.disabledBySaas !== "1") {
+      dom.btnToggleAuthMode.classList.remove("hidden");
+    }
+    if (dom.adminEmail) dom.adminEmail.required = true;
+    if (dom.adminPasswordLabel) dom.adminPasswordLabel.textContent = "Senha";
+    if (dom.authCardTitle) {
+      dom.authCardTitle.textContent = isRegisterMode ? "Criar Conta de Lojista" : "Acesso do Lojista";
+    }
+    if (dom.authCardSubtitle) {
+      dom.authCardSubtitle.textContent = isRegisterMode
+        ? "Cadastre seu e-mail e senha para criar e gerenciar sua própria casa de ração."
+        : "Entre com sua conta Supabase para gerenciar sua loja, produtos e pedidos.";
+    }
+    if (dom.btnAuthSubmit) {
+      dom.btnAuthSubmit.textContent = isRegisterMode ? "Criar Conta" : "Entrar no Painel";
+    }
+    dom.loginError?.classList.add("hidden");
+  }
+
   function toggleAuthMode() {
+    if (isPasswordRecoveryMode) exitAdminRecoveryMode();
     isRegisterMode = !isRegisterMode;
     if (dom.authCardTitle) {
       dom.authCardTitle.textContent = isRegisterMode ? "Criar Conta de Lojista" : "Acesso do Lojista";
@@ -257,7 +303,49 @@
         ? "Já possui conta? Fazer login"
         : "Não tem conta? Criar cadastro de lojista";
     }
+    dom.forgotPasswordWrap?.classList.toggle("hidden", isRegisterMode);
     dom.loginError?.classList.add("hidden");
+  }
+
+  async function handleForgotPassword() {
+    const client = window.supabaseClient;
+    if (!client) {
+      showToast("Configuração ausente", "Preencha supabaseUrl e supabaseAnonKey em js/config.js.", "error");
+      return;
+    }
+
+    const email = String(dom.adminEmail?.value || "").trim();
+    if (!email || !email.includes("@")) {
+      if (dom.loginError) {
+        dom.loginError.textContent = "Digite seu e-mail no campo acima e clique novamente em Esqueci minha senha.";
+        dom.loginError.classList.remove("hidden");
+      }
+      dom.adminEmail?.focus();
+      return;
+    }
+
+    dom.loginError?.classList.add("hidden");
+    if (dom.btnForgotPassword) dom.btnForgotPassword.disabled = true;
+
+    try {
+      const { error } = await client.auth.resetPasswordForEmail(email, {
+        redirectTo: `${window.location.origin}/admin?recuperar_senha=1`
+      });
+      if (error) throw error;
+      showToast(
+        "Link de recuperação enviado!",
+        "Verifique sua caixa de entrada e spam para criar uma nova senha.",
+        "success",
+        7500
+      );
+    } catch (err) {
+      if (dom.loginError) {
+        dom.loginError.textContent = err.message || "Não foi possível enviar o link de recuperação.";
+        dom.loginError.classList.remove("hidden");
+      }
+    } finally {
+      if (dom.btnForgotPassword) dom.btnForgotPassword.disabled = false;
+    }
   }
 
   async function handleAuthSubmit(e) {
@@ -275,7 +363,26 @@
     if (dom.btnAuthSubmit) dom.btnAuthSubmit.disabled = true;
 
     try {
-      if (isRegisterMode) {
+      if (isPasswordRecoveryMode) {
+        if (password.length < 6) {
+          throw new Error("A nova senha deve ter no mínimo 6 caracteres.");
+        }
+        const { error } = await client.auth.updateUser({ password });
+        if (error) throw error;
+
+        try {
+          const cleanUrl = new URL(window.location.href);
+          cleanUrl.searchParams.delete("recuperar_senha");
+          cleanUrl.hash = "";
+          window.history.replaceState({}, "", cleanUrl.toString());
+        } catch (_) {}
+
+        const { data: sessionData } = await client.auth.getSession();
+        currentSession = sessionData?.session || currentSession;
+        exitAdminRecoveryMode();
+        showToast("Senha atualizada com sucesso!", "Bem-vindo de volta ao painel.", "success");
+        await loadOwnerStoresAndEnter();
+      } else if (isRegisterMode) {
         const { data, error } = await client.auth.signUp({ email, password });
         if (error) throw error;
         if (data?.session) {
@@ -1289,6 +1396,7 @@
 
   function bindEvents() {
     dom.btnToggleAuthMode?.addEventListener("click", toggleAuthMode);
+    dom.btnForgotPassword?.addEventListener("click", handleForgotPassword);
     dom.loginForm?.addEventListener("submit", handleAuthSubmit);
     dom.btnLogout?.addEventListener("click", handleLogout);
     dom.btnOnboardingLogout?.addEventListener("click", handleLogout);
@@ -3067,6 +3175,7 @@
       if (error || !data) return;
 
       if (data.permitir_auto_cadastro === false && dom.btnToggleAuthMode) {
+        dom.btnToggleAuthMode.dataset.disabledBySaas = "1";
         dom.btnToggleAuthMode.classList.add("hidden");
         if (isRegisterMode) toggleAuthMode();
       }
@@ -3119,10 +3228,27 @@
       return;
     }
 
+    const isRecoveryUrl =
+      window.location.hash.includes("type=recovery") ||
+      new URLSearchParams(window.location.search).get("recuperar_senha") === "1";
+
+    client.auth.onAuthStateChange((event, session) => {
+      if (event === "PASSWORD_RECOVERY") {
+        currentSession = session;
+        enterAdminRecoveryMode();
+      }
+    });
+
     const [, sessionRes] = await Promise.all([
       loadSaasGlobalConfig(),
       client.auth.getSession()
     ]);
+
+    if (isRecoveryUrl && sessionRes?.data?.session) {
+      currentSession = sessionRes.data.session;
+      enterAdminRecoveryMode();
+      return;
+    }
 
     if (sessionRes?.data?.session) {
       currentSession = sessionRes.data.session;
