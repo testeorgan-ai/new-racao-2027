@@ -131,6 +131,7 @@
             <span id="storeOpenSwitchLabel">Loja Aberta</span>
           </button>
 
+          <a id="btnSaasSupport" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp btn-sm hidden">Suporte SaaS</a>
           <a id="btnViewStore" href="index.html" target="_blank" class="btn btn-outline btn-sm">Ver Vitrine ↗</a>
           <button id="btnLogout" type="button" class="btn btn-ghost btn-sm">Sair</button>
         </div>
@@ -138,6 +139,12 @@
     </header>
 
     <main class="container admin-main">
+      <!-- AVISO GLOBAL DO SAAS (GERENCIADO EM /superadmin) -->
+      <div id="saasGlobalNoticeBanner" class="saas-global-notice hidden" role="status">
+        <span>📢</span>
+        <span id="saasGlobalNoticeText"></span>
+      </div>
+
       <!-- LINK PÚBLICO DA LOJA -->
       <div class="store-share-bar">
         <span style="font-size:0.84rem;font-weight:700;">🔗 Link da sua loja:</span>

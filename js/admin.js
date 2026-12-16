@@ -64,7 +64,10 @@
       "btnStoreOpenToggle",
       "storeOpenSwitchLabel",
       "btnViewStore",
+      "btnSaasSupport",
       "btnLogout",
+      "saasGlobalNoticeBanner",
+      "saasGlobalNoticeText",
       "storePublicUrlPreview",
       "btnCopyStoreUrl",
       "formTitle",
@@ -1266,6 +1269,48 @@
     dom.lojaSettingsForm?.addEventListener("submit", handleSaveLojaSettings);
   }
 
+  async function loadSaasGlobalConfig() {
+    const client = window.supabaseClient;
+    if (!client) return;
+    try {
+      const { data, error } = await client
+        .from("saas_config")
+        .select("permitir_auto_cadastro, aviso_global_lojistas, whatsapp_suporte_saas")
+        .eq("id", 1)
+        .maybeSingle();
+
+      if (error || !data) return;
+
+      if (data.permitir_auto_cadastro === false && dom.btnToggleAuthMode) {
+        dom.btnToggleAuthMode.classList.add("hidden");
+        if (isRegisterMode) toggleAuthMode();
+      }
+
+      const notice = String(data.aviso_global_lojistas || "").trim();
+      if (dom.saasGlobalNoticeBanner && dom.saasGlobalNoticeText) {
+        if (notice) {
+          dom.saasGlobalNoticeText.textContent = notice;
+          dom.saasGlobalNoticeBanner.classList.remove("hidden");
+        } else {
+          dom.saasGlobalNoticeBanner.classList.add("hidden");
+        }
+      }
+
+      const supPhone = String(data.whatsapp_suporte_saas || "").trim();
+      if (dom.btnSaasSupport) {
+        if (supPhone) {
+          dom.btnSaasSupport.href = buildWhatsAppUrl(
+            supPhone,
+            "Olá! Preciso de suporte no meu painel PetDelivery SaaS."
+          );
+          dom.btnSaasSupport.classList.remove("hidden");
+        } else {
+          dom.btnSaasSupport.classList.add("hidden");
+        }
+      }
+    } catch (_) {}
+  }
+
   async function init() {
     cacheDOM();
     bindEvents();
@@ -1276,9 +1321,13 @@
       return;
     }
 
-    const { data } = await client.auth.getSession();
-    if (data?.session) {
-      currentSession = data.session;
+    const [, sessionRes] = await Promise.all([
+      loadSaasGlobalConfig(),
+      client.auth.getSession()
+    ]);
+
+    if (sessionRes?.data?.session) {
+      currentSession = sessionRes.data.session;
       await loadOwnerStoresAndEnter();
     } else {
       showAuthScreen();

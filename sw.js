@@ -1,7 +1,7 @@
 // ============================================================================
 // SERVICE WORKER PWA — CACHE DO SHELL DA PLATAFORMA MULTI-TENANT
 // ============================================================================
-const CACHE_NAME = "petdelivery-saas-v4";
+const CACHE_NAME = "petdelivery-saas-v5";
 const STATIC_ASSETS = [
   "/",
   "/index.html",
@@ -42,7 +42,8 @@ self.addEventListener("fetch", (event) => {
   if (
     url.origin !== self.location.origin ||
     url.pathname.startsWith("/api/") ||
-    url.pathname.startsWith("/admin")
+    url.pathname.startsWith("/admin") ||
+    url.pathname.startsWith("/superadmin")
   ) {
     return;
   }

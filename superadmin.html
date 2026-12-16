@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Painel Master Dev — PetDelivery SaaS</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#16a34a" id="metaThemeColor" />
+  <link rel="icon" type="image/x-icon" href="assets/img/favicon.ico" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/theme.css" />
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/admin.css" />
+</head>
+<body class="admin-body">
+
+  <!-- LOGIN DO DESENVOLVEDOR / SUPER ADMIN -->
+  <section id="saLoginSection" class="login-wrapper">
+    <div class="modal-card login-card">
+      <div class="logo-fallback" style="display:flex;justify-content:center;margin-bottom:20px;">
+        <span class="logo-icon-circle">🛡️</span>
+        <div class="logo-text-group">
+          <span class="logo-title">Painel Master Dev</span>
+          <span class="logo-sub">CONTROLE GLOBAL DO SAAS</span>
+        </div>
+      </div>
+
+      <h1>Acesso Super Admin</h1>
+      <p class="login-subtitle">Entre com seu e-mail autorizado na variável <code>SUPERADMIN_EMAILS</code> da Vercel.</p>
+
+      <form id="saLoginForm" class="checkout-form">
+        <div class="form-group">
+          <label for="saEmail">E-mail do Desenvolvedor</label>
+          <input type="email" id="saEmail" required placeholder="dev@seudominio.com" />
+        </div>
+        <div class="form-group">
+          <label for="saPassword">Senha</label>
+          <input type="password" id="saPassword" required placeholder="••••••••" />
+        </div>
+        <div id="saLoginError" class="age-denied-msg hidden"></div>
+        <button type="submit" id="btnSaLogin" class="btn btn-primary btn-full">Entrar no Painel Master</button>
+      </form>
+
+      <div style="text-align:center;margin-top:14px;">
+        <a href="admin.html" class="btn-link-muted">Ir para o Painel do Lojista →</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- DASHBOARD SUPER ADMIN -->
+  <div id="saDashboard" class="hidden">
+    <header class="admin-topbar">
+      <div class="container admin-topbar-inner">
+        <div class="admin-brand">
+          <span>🛡️</span>
+          <div>
+            <strong>PetDelivery SaaS — Painel Dev</strong>
+            <small id="saDevEmail">Carregando...</small>
+          </div>
+        </div>
+
+        <div class="admin-actions">
+          <button id="btnSaRefresh" type="button" class="btn btn-outline btn-sm">↻ Atualizar Dados</button>
+          <a href="admin.html" class="btn btn-ghost btn-sm">Painel Lojista</a>
+          <button id="btnSaLogout" type="button" class="btn btn-ghost btn-sm">Sair</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container admin-main">
+      <!-- KPIs GLOBAIS DO SAAS -->
+      <section id="saKpiGrid" class="sa-kpi-grid"></section>
+
+      <!-- ABAS DO SUPER ADMIN -->
+      <div class="admin-tabs">
+        <button type="button" class="admin-tab-btn active" data-sa-tab="lojas">🏪 Lojas / Clientes</button>
+        <button type="button" class="admin-tab-btn" data-sa-tab="pedidos">🧾 Pedidos Globais</button>
+        <button type="button" class="admin-tab-btn" data-sa-tab="config">⚙️ Controle Global do SaaS</button>
+      </div>
+
+      <!-- ABA 1: LOJAS / TENANTS -->
+      <section id="saTabLojas" class="admin-panel">
+        <div class="sa-toolbar">
+          <div class="sa-filters-row">
+            <input type="search" id="saSearchStore" placeholder="Buscar por nome, slug, domínio, e-mail ou cidade..." />
+            <select id="saStatusFilter">
+              <option value="todos">Todos os status</option>
+              <option value="ativas">Somente Ativas</option>
+              <option value="suspensas">Somente Suspensas</option>
+              <option value="vencidas">Assinatura Vencida</option>
+              <option value="dominio">Com Domínio Próprio</option>
+            </select>
+            <select id="saPlanFilter">
+              <option value="todos">Todos os planos</option>
+              <option value="basico">Plano Básico</option>
+              <option value="pro">Plano Pro</option>
+              <option value="enterprise">Plano Enterprise</option>
+            </select>
+          </div>
+          <button type="button" id="btnOpenCreateTenant" class="btn btn-primary btn-sm">
+            + Novo Lojista &amp; Loja
+          </button>
+        </div>
+
+        <div id="saStoresList" class="admin-list"></div>
+      </section>
+
+      <!-- ABA 2: PEDIDOS GLOBAIS -->
+      <section id="saTabPedidos" class="admin-panel hidden">
+        <div class="panel-header-row">
+          <h2>Últimos Pedidos da Plataforma</h2>
+          <select id="saOrdersStoreFilter" class="store-switcher-select">
+            <option value="todas">Todas as lojas</option>
+          </select>
+        </div>
+        <div id="saOrdersList" class="admin-list"></div>
+      </section>
+
+      <!-- ABA 3: CONFIGURAÇÃO GLOBAL SAAS -->
+      <section id="saTabConfig" class="admin-panel hidden">
+        <h2>Configuração Global do SaaS</h2>
+        <p class="results-subtitle" style="margin-bottom:16px;">
+          Controle regras globais aplicadas imediatamente ao painel dos lojistas.
+        </p>
+
+        <form id="saConfigForm" class="checkout-form" style="max-width:680px;">
+          <label class="checkbox-row checkbox-card-row">
+            <input type="checkbox" id="saPermitirCadastro" checked />
+            <span>Permitir auto-cadastro de novos lojistas na tela <code>/admin</code></span>
+          </label>
+
+          <label class="checkbox-row checkbox-card-row">
+            <input type="checkbox" id="saManutencaoGlobal" />
+            <span>Ativar sinalizador de manutenção global</span>
+          </label>
+
+          <div class="form-group">
+            <label for="saMensagemManutencao">Mensagem de manutenção global</label>
+            <input type="text" id="saMensagemManutencao" placeholder="Plataforma em manutenção programada..." />
+          </div>
+
+          <div class="form-group">
+            <label for="saAvisoLojistas">Aviso global no topo do painel dos lojistas (<code>/admin</code>)</label>
+            <textarea id="saAvisoLojistas" rows="3" placeholder="Deixe vazio para ocultar. Ex: Nova atualização com suporte a WebP disponível!"></textarea>
+          </div>
+
+          <div class="form-group">
+            <label for="saWhatsappSuporte">WhatsApp de Suporte do SaaS (exibido para lojistas no <code>/admin</code>)</label>
+            <input type="text" id="saWhatsappSuporte" placeholder="5511999999999" />
+          </div>
+
+          <button type="submit" id="btnSaveSaConfig" class="btn btn-primary">
+            💾 Salvar Configurações Globais
+          </button>
+        </form>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAL: EDITAR LOJA -->
+  <div id="saEditStoreModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-card sa-modal-card">
+      <button id="closeSaEditModal" type="button" class="modal-close-btn" aria-label="Fechar edição">✕</button>
+      <h2 style="font-family:var(--font-heading);margin-bottom:14px;">Gerenciar Loja (Dev)</h2>
+
+      <form id="saEditStoreForm" class="checkout-form">
+        <input type="hidden" id="editLojaId" />
+
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label for="editNome">Nome da Loja *</label>
+            <input type="text" id="editNome" required />
+          </div>
+          <div class="form-group">
+            <label for="editSlug">Slug (?loja=) *</label>
+            <input type="text" id="editSlug" required pattern="[a-z0-9-]+" />
+          </div>
+        </div>
+
+        <div class="form-grid-3">
+          <div class="form-group">
+            <label for="editPlano">Plano</label>
+            <select id="editPlano">
+              <option value="basico">Básico</option>
+              <option value="pro">Pro</option>
+              <option value="enterprise">Enterprise</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="editValidade">Assinatura Válida Até</label>
+            <input type="date" id="editValidade" />
+          </div>
+          <div class="form-group">
+            <label for="editDominio">Domínio Próprio</label>
+            <input type="text" id="editDominio" placeholder="loja.com.br" />
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <label class="checkbox-row checkbox-card-row">
+            <input type="checkbox" id="editAtivo" />
+            <span>Loja Ativa na Plataforma (desmarcar suspende o acesso)</span>
+          </label>
+          <label class="checkbox-row checkbox-card-row">
+            <input type="checkbox" id="editAberto" />
+            <span>Expediente Aberto para Pedidos</span>
+          </label>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label for="editWhatsapp">WhatsApp</label>
+            <input type="text" id="editWhatsapp" />
+          </div>
+          <div class="form-group">
+            <label for="editCidade">Cidade / UF</label>
+            <input type="text" id="editCidade" />
+          </div>
+        </div>
+
+        <div class="form-grid-3">
+          <div class="form-group">
+            <label for="editTaxa">Taxa Motoboy (R$)</label>
+            <input type="number" step="0.01" min="0" id="editTaxa" />
+          </div>
+          <div class="form-group">
+            <label for="editMinimo">Pedido Mínimo (R$)</label>
+            <input type="number" step="0.01" min="0" id="editMinimo" />
+          </div>
+          <div class="form-group">
+            <label for="editFreteGratis">Frete Grátis Acima (R$)</label>
+            <input type="number" step="0.01" min="0" id="editFreteGratis" placeholder="Opcional" />
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label for="editCorPrimaria">Cor Primária (hex)</label>
+            <input type="text" id="editCorPrimaria" maxlength="7" />
+          </div>
+          <div class="form-group">
+            <label for="editCorSecundaria">Cor Secundária (hex)</label>
+            <input type="text" id="editCorSecundaria" maxlength="7" />
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label for="editMpPublicKey">MP Public Key</label>
+            <input type="text" id="editMpPublicKey" />
+          </div>
+          <div class="form-group">
+            <label for="editMpAccessToken">MP Access Token (preencher apenas para substituir)</label>
+            <input type="password" id="editMpAccessToken" placeholder="Deixe em branco para manter o atual" autocomplete="new-password" />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="editNtfyTopic">Tópico ntfy</label>
+          <input type="text" id="editNtfyTopic" />
+        </div>
+
+        <div class="form-group">
+          <label for="editNotasInternas">Notas Internas do Dev (invisível para o lojista)</label>
+          <textarea id="editNotasInternas" rows="2" placeholder="Observações de cobrança, DNS, suporte..."></textarea>
+        </div>
+
+        <button type="submit" id="btnSaveEditStore" class="btn btn-primary btn-full">Salvar Alterações</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: CRIAR NOVO LOJISTA + LOJA -->
+  <div id="saCreateTenantModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-card sa-modal-card">
+      <button id="closeSaCreateModal" type="button" class="modal-close-btn" aria-label="Fechar cadastro">✕</button>
+      <h2 style="font-family:var(--font-heading);margin-bottom:14px;">Provisionar Novo Lojista &amp; Loja</h2>
+
+      <form id="saCreateTenantForm" class="checkout-form">
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label for="newOwnerEmail">E-mail de Login do Lojista *</label>
+            <input type="email" id="newOwnerEmail" required placeholder="cliente@loja.com.br" />
+          </div>
+          <div class="form-group">
+            <label for="newOwnerPassword">Senha Inicial (mín. 6 dígitos) *</label>
+            <input type="password" id="newOwnerPassword" required minlength="6" placeholder="••••••••" />
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label for="newStoreName">Nome da Casa de Ração *</label>
+            <input type="text" id="newStoreName" required placeholder="Ex: Rações Central" />
+          </div>
+          <div class="form-group">
+            <label for="newStoreSlug">Slug da URL (?loja=) *</label>
+            <input type="text" id="newStoreSlug" required pattern="[a-z0-9-]+" placeholder="racoes-central" />
+          </div>
+        </div>
+
+        <div class="form-grid-3">
+          <div class="form-group">
+            <label for="newStorePlano">Plano</label>
+            <select id="newStorePlano">
+              <option value="basico">Básico</option>
+              <option value="pro">Pro</option>
+              <option value="enterprise">Enterprise</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="newStoreValidade">Válida Até</label>
+            <input type="date" id="newStoreValidade" />
+          </div>
+          <div class="form-group">
+            <label for="newStoreDominio">Domínio Próprio (opcional)</label>
+            <input type="text" id="newStoreDominio" placeholder="racoescentral.com.br" />
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label for="newStoreWhatsapp">WhatsApp da Loja *</label>
+            <input type="text" id="newStoreWhatsapp" required placeholder="5511999999999" />
+          </div>
+          <div class="form-group">
+            <label for="newStoreCidade">Cidade / UF</label>
+            <input type="text" id="newStoreCidade" placeholder="Santos / SP" />
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label for="newStoreTaxa">Taxa Motoboy (R$)</label>
+            <input type="number" step="0.01" min="0" id="newStoreTaxa" value="7.00" />
+          </div>
+          <div class="form-group">
+            <label for="newStoreMinimo">Pedido Mínimo (R$)</label>
+            <input type="number" step="0.01" min="0" id="newStoreMinimo" value="25.00" />
+          </div>
+        </div>
+
+        <button type="submit" id="btnSubmitCreateTenant" class="btn btn-primary btn-full">
+          🚀 Criar Conta e Liberar Loja
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/config.js"></script>
+  <script src="js/utils.js"></script>
+  <script src="js/notify.js"></script>
+  <script src="js/superadmin.js"></script>
+</body>
+</html>

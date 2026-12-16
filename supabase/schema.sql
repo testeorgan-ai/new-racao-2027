@@ -72,6 +72,9 @@ create table if not exists public.lojas (
   aberto boolean not null default true,
   mensagem_fechado text not null default 'No momento estamos fechados. Confira nosso horário e volte em breve!',
   ativo boolean not null default true,
+  plano text not null default 'basico' check (plano in ('basico', 'pro', 'enterprise')),
+  assinatura_valida_ate date default null,
+  notas_internas_saas text not null default '',
   created_at timestamptz not null default timezone('utc', now()),
   updated_at timestamptz not null default timezone('utc', now()),
   constraint lojas_slug_unique unique (slug),
@@ -91,6 +94,26 @@ drop trigger if exists trg_lojas_updated_at on public.lojas;
 create trigger trg_lojas_updated_at
   before update on public.lojas
   for each row execute function public.set_updated_at();
+
+create or replace function public.protect_lojas_saas_fields()
+returns trigger
+language plpgsql
+as $$
+begin
+  if coalesce(current_setting('request.jwt.claim.role', true), '') = 'authenticated' then
+    new.plano := old.plano;
+    new.assinatura_valida_ate := old.assinatura_valida_ate;
+    new.notas_internas_saas := old.notas_internas_saas;
+    new.ativo := old.ativo;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_lojas_protect_saas_fields on public.lojas;
+create trigger trg_lojas_protect_saas_fields
+  before update on public.lojas
+  for each row execute function public.protect_lojas_saas_fields();
 
 -- ----------------------------------------------------------------------------
 -- 3. FUNÇÕES DE SEGURANÇA (SECURITY DEFINER PARA RLS SEM VAZAR TABELA LOJAS)
@@ -431,3 +454,37 @@ create policy "product_images_owner_delete"
     bucket_id = 'product-images'
     and public.user_owns_loja(public.try_parse_uuid((storage.foldername(name))[1]))
   );
+
+-- ----------------------------------------------------------------------------
+-- 8. CONFIGURAÇÃO GLOBAL DO SAAS (PAINEL SUPER ADMIN / DEV)
+-- ----------------------------------------------------------------------------
+
+create table if not exists public.saas_config (
+  id integer primary key default 1 check (id = 1),
+  permitir_auto_cadastro boolean not null default true,
+  manutencao_global boolean not null default false,
+  mensagem_manutencao text not null default 'Plataforma em manutenção programada. Voltamos em instantes!',
+  aviso_global_lojistas text not null default '',
+  whatsapp_suporte_saas text not null default '',
+  updated_at timestamptz not null default timezone('utc', now())
+);
+
+insert into public.saas_config (id)
+values (1)
+on conflict (id) do nothing;
+
+drop trigger if exists trg_saas_config_updated_at on public.saas_config;
+create trigger trg_saas_config_updated_at
+  before update on public.saas_config
+  for each row execute function public.set_updated_at();
+
+alter table public.saas_config enable row level security;
+
+grant select on public.saas_config to anon, authenticated;
+revoke insert, update, delete on public.saas_config from anon, authenticated;
+
+drop policy if exists "saas_config_public_select" on public.saas_config;
+create policy "saas_config_public_select"
+  on public.saas_config for select
+  to anon, authenticated
+  using (true);

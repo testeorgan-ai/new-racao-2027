@@ -49,7 +49,7 @@
       ]
     },
     {
-      "source": "/(admin|admin.html)",
+      "source": "/(admin|admin.html|superadmin|superadmin.html)",
       "headers": [
         {
           "key": "X-Robots-Tag",
@@ -62,7 +62,7 @@
       ]
     },
     {
-      "source": "/api/(create-order|create-payment|keep-alive|webhook-mp)",
+      "source": "/api/(create-order|create-payment|keep-alive|webhook-mp|superadmin)",
       "headers": [
         {
           "key": "Cache-Control",
