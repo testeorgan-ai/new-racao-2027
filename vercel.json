@@ -14,6 +14,10 @@
     {
       "source": "/p/:id",
       "destination": "/api/product-page?id=:id"
+    },
+    {
+      "source": "/planos",
+      "destination": "/vender.html"
     }
   ],
   "crons": [

@@ -1697,6 +1697,17 @@
       }
     } else {
       showAuthScreen();
+      try {
+        const modo = new URLSearchParams(window.location.search).get("modo");
+        if (
+          modo === "cadastro" &&
+          dom.btnToggleAuthMode &&
+          !dom.btnToggleAuthMode.classList.contains("hidden") &&
+          !isRegisterMode
+        ) {
+          toggleAuthMode();
+        }
+      } catch (_) {}
     }
   }
 
