@@ -1,7 +1,7 @@
 // ============================================================================
-// SERVICE WORKER PWA — CACHE DO SHELL DA PLATAFORMA MULTI-TENANT
+// SERVICE WORKER PWA — CACHE + WEB PUSH NATIVO PARA LEMBRETE DE RECOMPRA
 // ============================================================================
-const CACHE_NAME = "petdelivery-saas-v8";
+const CACHE_NAME = "petdelivery-saas-v9";
 const STATIC_ASSETS = [
   "/",
   "/index.html",
@@ -38,7 +38,7 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(req.url);
 
-  // Nunca interceptar rotas serverless (/api/*), Supabase nem Mercado Pago
+  // Nunca interceptar rotas serverless (/api/*), painéis nem domínios externos
   if (
     url.origin !== self.location.origin ||
     url.pathname.startsWith("/api/") ||
@@ -65,6 +65,43 @@ self.addEventListener("fetch", (event) => {
         }
         return res;
       });
+    })
+  );
+});
+
+// Notificação Push nativa para Lembrete de Recompra (Plano Enterprise)
+self.addEventListener("push", (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch (_) {
+    data = { title: "Lembrete de Recompra", body: event.data ? event.data.text() : "" };
+  }
+
+  const title = data.title || "Hora de repor a ração do seu pet!";
+  const options = {
+    body: data.body || "Volte à loja e repita seu último pedido em 1 clique.",
+    icon: "/assets/img/android-chrome-512x512.png",
+    badge: "/assets/img/favicon-32x32.png",
+    tag: data.tag || "recompra-petdelivery",
+    data: { url: data.url || "/" }
+  };
+
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const targetUrl = event.notification?.data?.url || "/";
+  event.waitUntil(
+    clients.matchAll({ type: "window", includeUncontrolled: true }).then((winList) => {
+      for (const client of winList) {
+        if (client.url.includes(self.location.origin) && "focus" in client) {
+          client.navigate(targetUrl).catch(() => {});
+          return client.focus();
+        }
+      }
+      if (clients.openWindow) return clients.openWindow(targetUrl);
     })
   );
 });

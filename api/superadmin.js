@@ -551,6 +551,9 @@ async function handleUpdatePlan({ supabaseUrl, serviceKey }, body) {
     permite_dominio_proprio: Boolean(body.permite_dominio_proprio),
     permite_mp_online: Boolean(body.permite_mp_online),
     permite_ntfy: Boolean(body.permite_ntfy),
+    permite_cupons: Boolean(body.permite_cupons),
+    permite_recompra_notif: Boolean(body.permite_recompra_notif),
+    suporte_24h_prioritario: Boolean(body.suporte_24h_prioritario),
     destaque: Boolean(body.destaque),
     ativo: Boolean(body.ativo)
   };

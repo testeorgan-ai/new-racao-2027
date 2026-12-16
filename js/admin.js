@@ -32,9 +32,15 @@
   let orders = [];
   let saasPlans = [];
   let storeInvoices = [];
+  let storeCoupons = [];
   let editorVariations = [];
   let isRegisterMode = false;
   let pendingOnboardingRedirect = false;
+  let knownOrderIds = new Set();
+  let ordersInitialLoaded = false;
+  let ordersPollingTimer = null;
+  let orderSoundEnabled = true;
+  let saasSupportPhoneRaw = "";
 
   const dom = {};
 
@@ -92,6 +98,7 @@
       "prodStock",
       "prodPrice",
       "prodPromoPrice",
+      "prodDiasRecompra",
       "prodAttrMarca",
       "prodAttrEspecie",
       "prodAttrIdade",
@@ -117,9 +124,26 @@
       "btnSeedPetCategories",
       "adminCatCount",
       "adminCategoriesList",
+      "adminOrdersAlertBadge",
       "adminOrderStatusFilter",
+      "btnToggleOrderSound",
       "btnRefreshOrders",
       "adminOrdersList",
+      "couponsLockedBox",
+      "couponsContentWrap",
+      "couponForm",
+      "cupomCodigo",
+      "cupomTipo",
+      "cupomValor",
+      "cupomMinimo",
+      "cupomLimite",
+      "cupomValidade",
+      "btnSaveCoupon",
+      "adminCouponsList",
+      "recompraLockedBox",
+      "recompraContentWrap",
+      "btnRefreshRecompra",
+      "adminRecompraList",
       "lojaSettingsForm",
       "cfgLojaNome",
       "cfgLojaSlug",
@@ -244,6 +268,10 @@
   }
 
   async function handleLogout() {
+    stopOrdersAutoPolling();
+    knownOrderIds.clear();
+    ordersInitialLoaded = false;
+    document.title = "Painel do Lojista — PetDelivery SaaS";
     await window.supabaseClient?.auth.signOut();
     currentSession = null;
     ownerLojas = [];
@@ -311,7 +339,11 @@
     populateLojaSettingsForm();
     resetProductForm();
 
+    knownOrderIds.clear();
+    ordersInitialLoaded = false;
     await Promise.all([loadCategories(), loadProducts(), loadOrders(), loadSubscriptionData()]);
+    await loadCoupons();
+    startOrdersAutoPolling();
   }
 
   async function handleOnboardingSubmit(e) {
@@ -713,6 +745,7 @@
     if (dom.prodStock) dom.prodStock.value = p.estoque ?? 0;
     if (dom.prodPrice) dom.prodPrice.value = p.preco ?? 0;
     if (dom.prodPromoPrice) dom.prodPromoPrice.value = p.preco_promocional ?? "";
+    if (dom.prodDiasRecompra) dom.prodDiasRecompra.value = p.dias_recompra ?? "";
 
     if (dom.prodAttrMarca) dom.prodAttrMarca.value = attrs.marca;
     if (dom.prodAttrEspecie) dom.prodAttrEspecie.value = attrs.especie;
@@ -776,6 +809,8 @@
 
       const promoRaw = String(dom.prodPromoPrice?.value || "").trim();
       const promoPrice = promoRaw ? Math.max(0, Number(promoRaw)) : null;
+      const repDaysRaw = String(dom.prodDiasRecompra?.value || "").trim();
+      const diasRecompra = repDaysRaw ? Math.max(1, parseInt(repDaysRaw, 10)) : null;
 
       const payload = {
         loja_id: currentLoja.id,
@@ -785,6 +820,7 @@
         descricao: String(dom.prodDesc?.value || "").trim(),
         preco: Math.max(0, Number(dom.prodPrice?.value || 0)),
         preco_promocional: promoPrice,
+        dias_recompra: diasRecompra,
         estoque: totalStock,
         imagem_url: imageUrl,
         variacoes: validVars,
@@ -824,10 +860,67 @@
   }
 
   // --------------------------------------------------------------------------
-  // PEDIDOS DA LOJA
+  // PEDIDOS DA LOJA + SINALIZADOR AUTOMÁTICO A CADA 12 SEGUNDOS
   // --------------------------------------------------------------------------
 
-  async function loadOrders() {
+  function playNewOrderChime() {
+    if (!orderSoundEnabled) return;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+      const notes = [587.33, 880];
+      notes.forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(freq, now + idx * 0.16);
+        gain.gain.setValueAtTime(0.001, now + idx * 0.16);
+        gain.gain.exponentialRampToValueAtTime(0.18, now + idx * 0.16 + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.16 + 0.28);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + idx * 0.16);
+        osc.stop(now + idx * 0.16 + 0.3);
+      });
+    } catch (_) {}
+  }
+
+  function updateOrderAlertSignal() {
+    const pendingActionCount = orders.filter(
+      (o) => o.status === "aguardando_preparo" || o.status === "pago"
+    ).length;
+
+    if (dom.adminOrdersAlertBadge) {
+      dom.adminOrdersAlertBadge.textContent = String(pendingActionCount);
+      dom.adminOrdersAlertBadge.classList.toggle("hidden", pendingActionCount === 0);
+      dom.adminOrdersAlertBadge.classList.toggle("is-pulsing", pendingActionCount > 0);
+    }
+
+    document.title =
+      pendingActionCount > 0
+        ? `(${pendingActionCount}) Novo Pedido! — ${currentLoja?.nome || "Painel"}`
+        : `${currentLoja?.nome || "Painel do Lojista"} — PetDelivery SaaS`;
+  }
+
+  function stopOrdersAutoPolling() {
+    if (ordersPollingTimer) {
+      clearInterval(ordersPollingTimer);
+      ordersPollingTimer = null;
+    }
+  }
+
+  function startOrdersAutoPolling() {
+    stopOrdersAutoPolling();
+    ordersPollingTimer = setInterval(() => {
+      if (currentLoja && currentSession?.user && !document.hidden) {
+        loadOrders({ silent: true });
+      }
+    }, 12000);
+  }
+
+  async function loadOrders({ silent = false } = {}) {
     const client = window.supabaseClient;
     if (!client || !currentLoja) return;
 
@@ -839,12 +932,38 @@
       .limit(100);
 
     if (error) {
-      showToast("Erro ao carregar pedidos", error.message, "error");
+      if (!silent) showToast("Erro ao carregar pedidos", error.message, "error");
       return;
     }
 
-    orders = Array.isArray(data) ? data : [];
+    const fetched = Array.isArray(data) ? data : [];
+    const newlyArrived = [];
+
+    if (ordersInitialLoaded) {
+      for (const ord of fetched) {
+        if (!knownOrderIds.has(ord.id) && ord.status !== "cancelado") {
+          newlyArrived.push(ord);
+        }
+      }
+    }
+
+    knownOrderIds = new Set(fetched.map((o) => o.id));
+    ordersInitialLoaded = true;
+    orders = fetched;
+
+    if (newlyArrived.length > 0) {
+      playNewOrderChime();
+      showToast(
+        `🔔 ${newlyArrived.length === 1 ? "Novo Pedido Recebido!" : `${newlyArrived.length} Novos Pedidos!`}`,
+        `#${newlyArrived[0].protocolo} — ${newlyArrived[0].cliente_nome} (${formatBRL(newlyArrived[0].total)})`,
+        "success",
+        8000
+      );
+    }
+
+    updateOrderAlertSignal();
     renderOrdersList();
+    renderRecompraRadar();
   }
 
   function renderOrdersList() {
@@ -1246,9 +1365,26 @@
       else await loadCategories();
     });
 
-    // Pedidos
+    // Pedidos & Som do Sinalizador
     dom.adminOrderStatusFilter?.addEventListener("change", renderOrdersList);
-    dom.btnRefreshOrders?.addEventListener("click", loadOrders);
+    dom.btnRefreshOrders?.addEventListener("click", () => loadOrders({ silent: false }));
+    dom.btnToggleOrderSound?.addEventListener("click", () => {
+      orderSoundEnabled = !orderSoundEnabled;
+      try {
+        localStorage.setItem("petdelivery_order_sound", orderSoundEnabled ? "1" : "0");
+      } catch (_) {}
+      dom.btnToggleOrderSound.textContent = orderSoundEnabled ? "🔊 Som: Ligado" : "🔇 Som: Mudo";
+      if (orderSoundEnabled) playNewOrderChime();
+    });
+
+    // Cupons & Radar de Recompra
+    dom.couponForm?.addEventListener("submit", handleSaveCoupon);
+    dom.adminCouponsList?.addEventListener("click", handleCouponListAction);
+    dom.btnRefreshRecompra?.addEventListener("click", () => loadOrders({ silent: false }));
+    dom.adminRecompraList?.addEventListener("click", handleRecompraListAction);
+    document.querySelectorAll("[data-jump-plans]").forEach((btn) => {
+      btn.addEventListener("click", () => switchAdminTab("assinatura"));
+    });
 
     dom.adminOrdersList?.addEventListener("change", async (e) => {
       const sel = e.target.closest("[data-order-status]");
@@ -1328,6 +1464,8 @@
     document.getElementById("tabProdutos")?.classList.toggle("hidden", target !== "produtos");
     document.getElementById("tabCategorias")?.classList.toggle("hidden", target !== "categorias");
     document.getElementById("tabPedidos")?.classList.toggle("hidden", target !== "pedidos");
+    document.getElementById("tabCupons")?.classList.toggle("hidden", target !== "cupons");
+    document.getElementById("tabRecompra")?.classList.toggle("hidden", target !== "recompra");
     document.getElementById("tabLojaConfig")?.classList.toggle("hidden", target !== "lojaConfig");
     document.getElementById("tabAssinatura")?.classList.toggle("hidden", target !== "assinatura");
   }
@@ -1412,7 +1550,248 @@
     if (dom.ntfyPlanHint) {
       dom.ntfyPlanHint.textContent = canNtfy
         ? "Instale o app ntfy no celular e assine este tópico para receber alertas de novos pedidos em tempo real."
-        : "🔒 Notificações push no App (ntfy) exclusivas dos planos Pro e Enterprise. Faça upgrade na aba Meu Plano & Assinatura.";
+        : "🔒 Notificações push no App (ntfy) exclusivas do Plano Enterprise. Faça upgrade na aba Meu Plano & Assinatura.";
+    }
+
+    const canCoupons = !activePlan || activePlan.permite_cupons === true;
+    const canRecompra = !activePlan || activePlan.permite_recompra_notif === true;
+    if (dom.couponsLockedBox) dom.couponsLockedBox.classList.toggle("hidden", canCoupons);
+    if (dom.couponsContentWrap) dom.couponsContentWrap.classList.toggle("hidden", !canCoupons);
+    if (dom.recompraLockedBox) dom.recompraLockedBox.classList.toggle("hidden", canRecompra);
+    if (dom.recompraContentWrap) dom.recompraContentWrap.classList.toggle("hidden", !canRecompra);
+
+    updateSupportButtonForPlan();
+    renderRecompraRadar();
+  }
+
+  function updateSupportButtonForPlan() {
+    if (!dom.btnSaasSupport) return;
+    if (!saasSupportPhoneRaw) {
+      dom.btnSaasSupport.classList.add("hidden");
+      return;
+    }
+    const activePlan = getActivePlanInfo();
+    const isPriority = Boolean(activePlan?.suporte_24h_prioritario);
+    const msg = isPriority
+      ? `[PRIORIDADE 24H ENTERPRISE] Olá! Loja ${currentLoja?.nome || ""} (${currentLoja?.slug || ""}) precisa de suporte.`
+      : `Olá! Preciso de suporte no meu painel PetDelivery SaaS (${currentLoja?.nome || ""}).`;
+    dom.btnSaasSupport.href = buildWhatsAppUrl(saasSupportPhoneRaw, msg);
+    dom.btnSaasSupport.textContent = isPriority ? "⚡ Suporte 24h Prioritário" : "Suporte SaaS";
+    dom.btnSaasSupport.classList.remove("hidden");
+  }
+
+  // --------------------------------------------------------------------------
+  // CRUD DE CUPONS DE DESCONTO (PRO E ENTERPRISE)
+  // --------------------------------------------------------------------------
+
+  async function loadCoupons() {
+    const client = window.supabaseClient;
+    if (!client || !currentLoja) return;
+    try {
+      const { data, error } = await client
+        .from("cupons_desconto")
+        .select("*")
+        .eq("loja_id", currentLoja.id)
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      storeCoupons = Array.isArray(data) ? data : [];
+    } catch (_) {
+      storeCoupons = [];
+    }
+    renderCouponsList();
+  }
+
+  function renderCouponsList() {
+    if (!dom.adminCouponsList) return;
+    if (storeCoupons.length === 0) {
+      dom.adminCouponsList.innerHTML = `<p class="results-subtitle">Nenhum cupom cadastrado ainda.</p>`;
+      return;
+    }
+
+    dom.adminCouponsList.innerHTML = storeCoupons
+      .map((c) => {
+        const valTxt = c.tipo === "percentual" ? `${c.valor}% OFF` : `${formatBRL(c.valor)} OFF`;
+        const usesTxt = c.limite_usos ? `${c.usos_atuais}/${c.limite_usos} usos` : `${c.usos_atuais} usos`;
+        return `
+          <div class="admin-prod-item">
+            <div class="admin-prod-meta">
+              <h4><code>${escapeHTML(c.codigo)}</code> • ${escapeHTML(valTxt)} ${c.ativo ? "" : "(Pausado)"}</h4>
+              <span>Mínimo: ${formatBRL(c.valor_minimo)} • ${escapeHTML(usesTxt)}${c.valido_ate ? ` • Até ${escapeHTML(c.valido_ate)}` : ""}</span>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-outline btn-sm" data-toggle-coupon="${escapeHTML(c.id)}" data-next-active="${!c.ativo}">
+                ${c.ativo ? "Pausar" : "Ativar"}
+              </button>
+              <button type="button" class="btn btn-danger btn-sm" data-del-coupon="${escapeHTML(c.id)}">Excluir</button>
+            </div>
+          </div>`;
+      })
+      .join("");
+  }
+
+  async function handleSaveCoupon(e) {
+    e.preventDefault();
+    const client = window.supabaseClient;
+    if (!client || !currentLoja) return;
+    if (dom.btnSaveCoupon) dom.btnSaveCoupon.disabled = true;
+
+    try {
+      const codigo = String(dom.cupomCodigo?.value || "").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
+      const tipo = dom.cupomTipo?.value === "valor_fixo" ? "valor_fixo" : "percentual";
+      const valor = Number(dom.cupomValor?.value || 0);
+      const valorMinimo = Math.max(0, Number(dom.cupomMinimo?.value || 0));
+      const limiteRaw = String(dom.cupomLimite?.value || "").trim();
+      const validadeRaw = String(dom.cupomValidade?.value || "").trim();
+
+      if (!codigo || valor <= 0) {
+        throw new Error("Informe código válido e valor de desconto.");
+      }
+
+      const { error } = await client.from("cupons_desconto").insert({
+        loja_id: currentLoja.id,
+        codigo,
+        tipo,
+        valor,
+        valor_minimo: valorMinimo,
+        limite_usos: limiteRaw ? parseInt(limiteRaw, 10) : null,
+        valido_ate: validadeRaw || null,
+        ativo: true
+      });
+
+      if (error) throw error;
+      dom.couponForm?.reset();
+      showToast("Cupom criado!", codigo, "success");
+      await loadCoupons();
+    } catch (err) {
+      showToast("Erro ao salvar cupom", err.message, "error");
+    } finally {
+      if (dom.btnSaveCoupon) dom.btnSaveCoupon.disabled = false;
+    }
+  }
+
+  async function handleCouponListAction(e) {
+    const client = window.supabaseClient;
+    if (!client || !currentLoja) return;
+
+    const toggleBtn = e.target.closest("[data-toggle-coupon]");
+    if (toggleBtn) {
+      const cid = toggleBtn.getAttribute("data-toggle-coupon");
+      const nextActive = toggleBtn.getAttribute("data-next-active") === "true";
+      const { error } = await client
+        .from("cupons_desconto")
+        .update({ ativo: nextActive })
+        .eq("id", cid)
+        .eq("loja_id", currentLoja.id);
+      if (error) showToast("Erro ao atualizar cupom", error.message, "error");
+      else await loadCoupons();
+      return;
+    }
+
+    const delBtn = e.target.closest("[data-del-coupon]");
+    if (delBtn) {
+      const cid = delBtn.getAttribute("data-del-coupon");
+      const { error } = await client
+        .from("cupons_desconto")
+        .delete()
+        .eq("id", cid)
+        .eq("loja_id", currentLoja.id);
+      if (error) showToast("Erro ao excluir cupom", error.message, "error");
+      else await loadCoupons();
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // RADAR E DISPARO DE RECOMPRA (PLANO ENTERPRISE)
+  // --------------------------------------------------------------------------
+
+  function renderRecompraRadar() {
+    if (!dom.adminRecompraList || !currentLoja) return;
+    const dueOrders = orders
+      .filter((o) => o.proxima_recompra_em && o.status !== "cancelado")
+      .sort((a, b) => String(a.proxima_recompra_em).localeCompare(String(b.proxima_recompra_em)));
+
+    if (dueOrders.length === 0) {
+      dom.adminRecompraList.innerHTML = `<p class="results-subtitle">Nenhum pedido com ciclo de recompra cadastrado. Defina "Duração média (dias)" nos produtos de ração.</p>`;
+      return;
+    }
+
+    const today = getTodaySaoPauloIsoClient();
+    dom.adminRecompraList.innerHTML = dueOrders
+      .map((o) => {
+        const dueDate = String(o.proxima_recompra_em).slice(0, 10);
+        const isDue = dueDate <= today;
+        const firstProd = Array.isArray(o.itens_resumo) && o.itens_resumo[0]
+          ? o.itens_resumo[0].produto_nome
+          : "ração";
+        const storeLink = currentLoja.dominio_customizado
+          ? `https://${currentLoja.dominio_customizado}`
+          : `${window.location.origin}/?loja=${encodeURIComponent(currentLoja.slug)}`;
+        const waMsg = `Olá ${o.cliente_nome}! Aqui é da ${currentLoja.nome}. Vimos que ${firstProd} do seu último pedido já deve estar acabando. Quer pedir de novo com entrega rápida? Acesse: ${storeLink}`;
+        const waHref = buildWhatsAppUrl(o.cliente_whatsapp, waMsg);
+
+        return `
+          <div class="recompra-card ${isDue && !o.lembrete_recompra_enviado_em ? "is-due" : ""}">
+            <div>
+              <strong>${escapeHTML(o.cliente_nome)}</strong> • Pedido #${escapeHTML(o.protocolo)}
+              <div style="font-size:0.8rem;color:var(--text-muted);margin-top:3px;">
+                Item: <strong>${escapeHTML(firstProd)}</strong> • Previsão recompra: <strong>${escapeHTML(dueDate)}</strong>
+                ${isDue ? `<span class="badge badge-aguardando_preparo" style="margin-left:6px;">No ponto de recompra!</span>` : ""}
+                ${o.lembrete_recompra_enviado_em ? `<span class="badge badge-pago" style="margin-left:6px;">Já avisado ✓</span>` : ""}
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <a href="${escapeHTML(waHref)}" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp btn-sm">
+                📲 Lembrar no WhatsApp
+              </a>
+              <button type="button" class="btn btn-outline btn-sm" data-send-push="${escapeHTML(o.id)}">
+                🔔 Enviar Push
+              </button>
+              <button type="button" class="btn btn-ghost btn-sm" data-mark-reminded="${escapeHTML(o.id)}">
+                ✓ Marcar Avisado
+              </button>
+            </div>
+          </div>`;
+      })
+      .join("");
+  }
+
+  async function handleRecompraListAction(e) {
+    if (!currentLoja || !currentSession?.access_token) return;
+    const pushBtn = e.target.closest("[data-send-push]");
+    const markBtn = e.target.closest("[data-mark-reminded]");
+    if (!pushBtn && !markBtn) return;
+
+    const action = pushBtn ? "send_single" : "mark_sent";
+    const pedidoId = (pushBtn || markBtn).getAttribute(pushBtn ? "data-send-push" : "data-mark-reminded");
+    const targetBtn = pushBtn || markBtn;
+    targetBtn.disabled = true;
+
+    try {
+      const res = await fetchJSON(
+        "/api/recompra-cron",
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${currentSession.access_token}`,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({ action, loja_id: currentLoja.id, pedido_id: pedidoId })
+        },
+        15000
+      );
+
+      if (action === "mark_sent") {
+        showToast("Marcado como avisado!", "", "success");
+      } else if (res.sentCount > 0) {
+        showToast("Push enviado ao cliente!", `${res.sentCount} dispositivo(s) notificado(s).`, "success");
+      } else {
+        showToast("Sem Push ativo no aparelho", "Use o botão Lembrar no WhatsApp ao lado para falar direto com o cliente.", "info");
+      }
+      await loadOrders({ silent: true });
+    } catch (err) {
+      showToast("Erro na notificação", err.message, "error");
+    } finally {
+      targetBtn.disabled = false;
     }
   }
 
@@ -1658,23 +2037,22 @@
       }
 
       const supPhone = String(data.whatsapp_suporte_saas || "").trim();
-      if (dom.btnSaasSupport) {
-        if (supPhone) {
-          dom.btnSaasSupport.href = buildWhatsAppUrl(
-            supPhone,
-            "Olá! Preciso de suporte no meu painel PetDelivery SaaS."
-          );
-          dom.btnSaasSupport.classList.remove("hidden");
-        } else {
-          dom.btnSaasSupport.classList.add("hidden");
-        }
-      }
+      saasSupportPhoneRaw = supPhone;
+      updateSupportButtonForPlan();
     } catch (_) {}
   }
 
   async function init() {
     cacheDOM();
     bindEvents();
+
+    try {
+      const savedSound = localStorage.getItem("petdelivery_order_sound");
+      if (savedSound === "0") orderSoundEnabled = false;
+    } catch (_) {}
+    if (dom.btnToggleOrderSound) {
+      dom.btnToggleOrderSound.textContent = orderSoundEnabled ? "🔊 Som: Ligado" : "🔇 Som: Mudo";
+    }
 
     const client = window.supabaseClient;
     if (!client) {

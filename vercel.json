@@ -24,6 +24,10 @@
     {
       "path": "/api/keep-alive",
       "schedule": "0 12 * * *"
+    },
+    {
+      "path": "/api/recompra-cron",
+      "schedule": "0 13 * * *"
     }
   ],
   "headers": [
@@ -66,7 +70,7 @@
       ]
     },
     {
-      "source": "/api/(create-order|create-payment|keep-alive|webhook-mp|superadmin|saas-checkout|webhook-saas-mp)",
+      "source": "/api/(create-order|create-payment|keep-alive|webhook-mp|superadmin|saas-checkout|webhook-saas-mp|validate-coupon|push-subscribe|recompra-cron)",
       "headers": [
         {
           "key": "Cache-Control",

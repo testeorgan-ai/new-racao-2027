@@ -167,6 +167,8 @@
       aceita_pagamento_na_entrega: row.aceita_pagamento_na_entrega !== false,
       mp_public_key: String(row.mp_public_key || "").trim(),
       aceita_pagamento_online: Boolean(row.aceita_pagamento_online),
+      aceita_cupons: Boolean(row.aceita_cupons),
+      aceita_notificacao_recompra: Boolean(row.aceita_notificacao_recompra),
       aberto: row.aberto !== false,
       mensagem_fechado: String(
         row.mensagem_fechado || defaults.mensagemFechado || "Loja fechada no momento."

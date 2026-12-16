@@ -39,6 +39,10 @@
   let deliveryMode = "entrega";
   let checkoutPaymentMethod = "mp_online";
   let activeProtocolo = null;
+  let appliedCoupon = null;
+  let customerSession = null;
+  let customerRegisterMode = false;
+  let lastCreatedCustomerWhatsapp = "";
   let paymentBrickController = null;
   let pixPollingTimer = null;
   let isProcessingOrder = false;
@@ -161,7 +165,32 @@
       "btnFinishOrder",
       "whatsappFloatBtn",
       "lgpdBanner",
-      "btnAcceptLgpd"
+      "btnAcceptLgpd",
+      "openCustomerAuthBtn",
+      "customerAuthBtnLabel",
+      "couponBox",
+      "couponInput",
+      "btnApplyCoupon",
+      "couponFeedback",
+      "couponDiscountRow",
+      "couponDiscountValue",
+      "btnEnableRepurchasePush",
+      "customerAuthModal",
+      "closeCustomerAuthModal",
+      "custAuthTitle",
+      "custAuthSubtitle",
+      "customerAuthForm",
+      "custAuthEmail",
+      "custAuthPassword",
+      "custAuthError",
+      "btnCustAuthSubmit",
+      "btnToggleCustAuthMode",
+      "customerOrdersModal",
+      "closeCustomerOrdersModal",
+      "customerOrdersEmail",
+      "btnOrdersEnablePush",
+      "btnCustomerLogout",
+      "customerOrdersList"
     ];
     for (const id of ids) {
       dom[id] = document.getElementById(id);
@@ -432,6 +461,14 @@
       deliveryMode = "entrega";
       const radioEnt = document.querySelector('input[name="deliveryMode"][value="entrega"]');
       if (radioEnt) radioEnt.checked = true;
+    }
+
+    // Cupom (Pro / Enterprise) e Notificação Recompra (Enterprise)
+    if (dom.couponBox) {
+      dom.couponBox.classList.toggle("hidden", !loja.aceita_cupons);
+    }
+    if (dom.btnOrdersEnablePush) {
+      dom.btnOrdersEnablePush.classList.toggle("hidden", !loja.aceita_notificacao_recompra);
     }
   }
 
@@ -910,11 +947,37 @@
       tipoEntrega: deliveryMode
     });
 
+    let discountAmount = 0;
+    if (appliedCoupon && currentLoja?.aceita_cupons) {
+      const minV = Number(appliedCoupon.valor_minimo || 0);
+      if (subtotal > 0 && subtotal >= minV) {
+        discountAmount =
+          appliedCoupon.tipo === "percentual"
+            ? Math.round((subtotal * (Number(appliedCoupon.valor || 0) / 100) + Number.EPSILON) * 100) / 100
+            : Math.round((Number(appliedCoupon.valor || 0) + Number.EPSILON) * 100) / 100;
+        discountAmount = Math.min(subtotal, Math.max(0, discountAmount));
+      } else if (subtotal === 0) {
+        appliedCoupon = null;
+      }
+    }
+
+    const finalTotal = Math.max(0, Math.round((calc.subtotal - discountAmount + calc.taxaEntrega + Number.EPSILON) * 100) / 100);
+    calc.discountAmount = discountAmount;
+    calc.total = finalTotal;
+
     if (dom.subtotalValue) dom.subtotalValue.textContent = formatBRL(calc.subtotal);
+    if (dom.couponDiscountRow && dom.couponDiscountValue) {
+      if (discountAmount > 0 && appliedCoupon) {
+        dom.couponDiscountRow.classList.remove("hidden");
+        dom.couponDiscountValue.textContent = `- ${formatBRL(discountAmount)}`;
+      } else {
+        dom.couponDiscountRow.classList.add("hidden");
+      }
+    }
     if (dom.shippingValue) {
       dom.shippingValue.textContent = calc.freteGratis ? "Grátis" : formatBRL(calc.taxaEntrega);
     }
-    if (dom.totalValue) dom.totalValue.textContent = formatBRL(calc.total);
+    if (dom.totalValue) dom.totalValue.textContent = formatBRL(finalTotal);
 
     if (dom.pickupInfoBox) {
       dom.pickupInfoBox.classList.toggle("hidden", calc.tipoEntrega !== "retirada");
@@ -1224,8 +1287,15 @@
           </div>`
         )
         .join("");
+      const discountRow =
+        calc.discountAmount > 0 && appliedCoupon
+          ? `<div class="summary-item-line"><span>Cupom (${escapeHTML(appliedCoupon.codigo)})</span><strong>- ${formatBRL(calc.discountAmount)}</strong></div>`
+          : "";
       const feeRow = `<div class="summary-item-line"><span>${calc.tipoEntrega === "retirada" ? "Retirada na loja" : "Entrega Motoboy"}</span><strong>${calc.freteGratis ? "Grátis" : formatBRL(calc.taxaEntrega)}</strong></div>`;
-      dom.checkoutSummaryItems.innerHTML = itemsRows + feeRow;
+      dom.checkoutSummaryItems.innerHTML = itemsRows + discountRow + feeRow;
+    }
+    if (dom.custEmail && !dom.custEmail.value && customerSession?.user?.email) {
+      dom.custEmail.value = customerSession.user.email;
     }
     if (dom.checkoutFinalTotal) dom.checkoutFinalTotal.textContent = formatBRL(calc.total);
 
@@ -1328,6 +1398,7 @@
         endereco_entrega: endereco,
         forma_pagamento: checkoutPaymentMethod,
         troco_para: trocoPara,
+        cupom_codigo: appliedCoupon?.codigo || "",
         observacoes: String(dom.checkoutNotes?.value || "").trim(),
         itens: cart.map((i) => ({
           id: i.id,
@@ -1336,11 +1407,17 @@
         }))
       };
 
+      lastCreatedCustomerWhatsapp = whatsapp;
+      const orderHeaders = { "Content-Type": "application/json" };
+      if (customerSession?.access_token) {
+        orderHeaders.Authorization = `Bearer ${customerSession.access_token}`;
+      }
+
       const res = await fetchJSON(
         "/api/create-order",
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: orderHeaders,
           body: JSON.stringify(payload)
         },
         20000
@@ -1534,6 +1611,9 @@
     unmountPaymentBrick();
     saveLastOrderLocally(cart.map((i) => ({ id: i.id, variacao_label: i.variacao_label, quantidade: i.quantidade })));
     cart = [];
+    appliedCoupon = null;
+    if (dom.couponInput) dom.couponInput.value = "";
+    if (dom.couponFeedback) dom.couponFeedback.classList.add("hidden");
     saveCartToStorage();
     renderCart();
 
@@ -1542,9 +1622,240 @@
     dom.pixQrView?.classList.add("hidden");
     dom.checkoutSuccessView?.classList.remove("hidden");
 
+    if (dom.btnEnableRepurchasePush) {
+      dom.btnEnableRepurchasePush.classList.toggle("hidden", !currentLoja?.aceita_notificacao_recompra);
+    }
+
     if (dom.checkoutSuccessTitle) dom.checkoutSuccessTitle.textContent = title || "Pedido Confirmado!";
     if (dom.orderProtocol) dom.orderProtocol.textContent = `#${protocolo}`;
     if (dom.checkoutSuccessNote && note) dom.checkoutSuccessNote.textContent = note;
+  }
+
+  // --------------------------------------------------------------------------
+  // CUPONS DE DESCONTO, LOGIN DO CLIENTE, HISTÓRICO E WEB PUSH DE RECOMPRA
+  // --------------------------------------------------------------------------
+
+  async function applyDiscountCoupon() {
+    if (!currentLoja?.aceita_cupons) return;
+    const rawCode = String(dom.couponInput?.value || "").trim().toUpperCase();
+    if (!rawCode) {
+      appliedCoupon = null;
+      if (dom.couponFeedback) dom.couponFeedback.classList.add("hidden");
+      updateCartTotalsUI();
+      return;
+    }
+
+    try {
+      if (dom.btnApplyCoupon) dom.btnApplyCoupon.disabled = true;
+      const res = await fetchJSON(
+        "/api/validate-coupon",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            loja_id: currentLoja.id,
+            codigo: rawCode,
+            subtotal: getCartSubtotal()
+          })
+        },
+        10000
+      );
+
+      appliedCoupon = {
+        codigo: res.codigo,
+        tipo: res.tipo,
+        valor: res.valor,
+        valor_minimo: 0
+      };
+      if (dom.couponFeedback) {
+        dom.couponFeedback.classList.remove("hidden", "is-error");
+        dom.couponFeedback.textContent = `Cupom ${res.codigo} aplicado (-${formatBRL(res.desconto)})!`;
+      }
+      updateCartTotalsUI();
+      showToast("Cupom aplicado!", `Desconto de ${formatBRL(res.desconto)} no seu pedido.`, "success");
+    } catch (err) {
+      appliedCoupon = null;
+      if (dom.couponFeedback) {
+        dom.couponFeedback.classList.remove("hidden");
+        dom.couponFeedback.classList.add("is-error");
+        dom.couponFeedback.textContent = err.message || "Cupom inválido.";
+      }
+      updateCartTotalsUI();
+    } finally {
+      if (dom.btnApplyCoupon) dom.btnApplyCoupon.disabled = false;
+    }
+  }
+
+  function updateCustomerAuthButtonUI() {
+    if (!dom.customerAuthBtnLabel) return;
+    dom.customerAuthBtnLabel.textContent = customerSession?.user ? "Meus Pedidos" : "Entrar";
+  }
+
+  function toggleCustomerAuthMode() {
+    customerRegisterMode = !customerRegisterMode;
+    if (dom.custAuthTitle) {
+      dom.custAuthTitle.textContent = customerRegisterMode ? "Criar Conta de Cliente" : "Entrar na Minha Conta";
+    }
+    if (dom.btnCustAuthSubmit) {
+      dom.btnCustAuthSubmit.textContent = customerRegisterMode
+        ? "Criar Conta e Ver Pedidos"
+        : "Entrar e Ver Meus Pedidos";
+    }
+    if (dom.btnToggleCustAuthMode) {
+      dom.btnToggleCustAuthMode.textContent = customerRegisterMode
+        ? "Já tenho conta? Fazer login"
+        : "Primeira vez? Criar conta rápida de cliente";
+    }
+    dom.custAuthError?.classList.add("hidden");
+  }
+
+  async function openCustomerOrdersModal() {
+    if (!customerSession?.user || !currentLoja || !dom.customerOrdersModal) return;
+    if (dom.customerOrdersEmail) {
+      dom.customerOrdersEmail.textContent = customerSession.user.email || "";
+    }
+    if (dom.btnOrdersEnablePush) {
+      dom.btnOrdersEnablePush.classList.toggle("hidden", !currentLoja.aceita_notificacao_recompra);
+    }
+
+    dom.customerOrdersModal.classList.add("active");
+    if (dom.customerOrdersList) {
+      dom.customerOrdersList.innerHTML = `<p class="results-subtitle">Carregando seus pedidos...</p>`;
+    }
+
+    try {
+      const { data, error } = await window.supabaseClient
+        .from("pedidos")
+        .select("*")
+        .eq("loja_id", currentLoja.id)
+        .eq("cliente_user_id", customerSession.user.id)
+        .order("created_at", { ascending: false })
+        .limit(30);
+
+      if (error) throw error;
+      const list = Array.isArray(data) ? data : [];
+
+      if (list.length === 0) {
+        dom.customerOrdersList.innerHTML = `
+          <div class="empty-cart-box">
+            <p>Você ainda não tem pedidos registrados nesta conta.</p>
+            <small>Faça um pedido conectado para acompanhar o status e repetir compras em 1 clique.</small>
+          </div>`;
+        return;
+      }
+
+      const { formatOrderStatusLabel, getOrderStatusBadgeClass } = window.StoreUtils;
+      dom.customerOrdersList.innerHTML = list
+        .map((ord) => {
+          const items = Array.isArray(ord.itens_resumo) ? ord.itens_resumo : [];
+          const itemsSummary = items
+            .map((i) => `${i.quantidade}x ${i.produto_nome}${i.variacao_label ? ` (${i.variacao_label})` : ""}`)
+            .join(" • ");
+
+          return `
+            <div class="customer-order-card">
+              <div class="customer-order-head">
+                <div>
+                  <strong>#${escapeHTML(ord.protocolo)}</strong>
+                  <div style="font-size:0.78rem;color:var(--text-muted);">
+                    ${new Date(ord.created_at).toLocaleString("pt-BR")} • Total: <strong>${formatBRL(ord.total)}</strong>
+                  </div>
+                </div>
+                <span class="badge ${getOrderStatusBadgeClass(ord.status)}">${escapeHTML(formatOrderStatusLabel(ord.status))}</span>
+              </div>
+              <div class="customer-order-items">${escapeHTML(itemsSummary)}</div>
+              <button type="button" class="btn btn-outline btn-sm" data-repeat-history-order="${escapeHTML(ord.id)}">
+                🔁 Pedir Estes Itens Novamente
+              </button>
+            </div>`;
+        })
+        .join("");
+
+      dom.customerOrdersList.querySelectorAll("[data-repeat-history-order]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const orderId = btn.getAttribute("data-repeat-history-order");
+          const ord = list.find((o) => String(o.id) === String(orderId));
+          if (!ord || !Array.isArray(ord.itens_resumo)) return;
+          for (const it of ord.itens_resumo) {
+            addToCart(it.produto_id, it.variacao_label || "", it.quantidade || 1);
+          }
+          dom.customerOrdersModal.classList.remove("active");
+        });
+      });
+    } catch (err) {
+      if (dom.customerOrdersList) {
+        dom.customerOrdersList.innerHTML = `<p class="results-subtitle">Erro ao carregar pedidos: ${escapeHTML(err.message)}</p>`;
+      }
+    }
+  }
+
+  function urlBase64ToUint8Array(base64String) {
+    const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+    const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+    const rawData = window.atob(base64);
+    const outputArray = new Uint8Array(rawData.length);
+    for (let i = 0; i < rawData.length; ++i) {
+      outputArray[i] = rawData.charCodeAt(i);
+    }
+    return outputArray;
+  }
+
+  async function subscribeRepurchasePush() {
+    if (!currentLoja?.aceita_notificacao_recompra) return;
+    if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
+      showToast("Navegador incompatível", "Seu navegador não suporta notificações push nativas.", "warning");
+      return;
+    }
+
+    try {
+      const cfg = await fetchJSON("/api/push-subscribe", { method: "GET" }, 8000);
+      if (!cfg?.configured || !cfg?.vapid_public_key) {
+        showToast(
+          "Notificações aguardando chaves VAPID",
+          "A plataforma ainda não configurou VAPID_PUBLIC_KEY na Vercel.",
+          "info"
+        );
+        return;
+      }
+
+      const perm = await window.Notification.requestPermission();
+      if (perm !== "granted") {
+        showToast("Permissão negada", "Autorize notificações no navegador para receber o lembrete.", "warning");
+        return;
+      }
+
+      const reg = await navigator.serviceWorker.ready;
+      const existingSub = await reg.pushManager.getSubscription();
+      const sub =
+        existingSub ||
+        (await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(cfg.vapid_public_key)
+        }));
+
+      const headers = { "Content-Type": "application/json" };
+      if (customerSession?.access_token) {
+        headers.Authorization = `Bearer ${customerSession.access_token}`;
+      }
+
+      await fetchJSON(
+        "/api/push-subscribe",
+        {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            loja_id: currentLoja.id,
+            cliente_whatsapp: lastCreatedCustomerWhatsapp || dom.custWhatsapp?.value || "",
+            subscription: sub.toJSON()
+          })
+        },
+        10000
+      );
+
+      showToast("Lembrete ativado! 🔔", "Vamos te avisar quando a ração do seu pet estiver acabando.", "success");
+    } catch (err) {
+      showToast("Não foi possível ativar o lembrete", err.message, "error");
+    }
   }
 
   // --------------------------------------------------------------------------
@@ -1725,6 +2036,73 @@
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("sw.js").catch(() => {});
     }
+
+    // Cupom de desconto no carrinho
+    dom.btnApplyCoupon?.addEventListener("click", applyDiscountCoupon);
+
+    // Login, Cadastro e Histórico do Cliente
+    dom.openCustomerAuthBtn?.addEventListener("click", () => {
+      if (customerSession?.user) {
+        openCustomerOrdersModal();
+      } else {
+        dom.customerAuthModal?.classList.add("active");
+      }
+    });
+    dom.closeCustomerAuthModal?.addEventListener("click", () => dom.customerAuthModal?.classList.remove("active"));
+    dom.closeCustomerOrdersModal?.addEventListener("click", () => dom.customerOrdersModal?.classList.remove("active"));
+    dom.btnToggleCustAuthMode?.addEventListener("click", toggleCustomerAuthMode);
+
+    dom.customerAuthForm?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const client = window.supabaseClient;
+      if (!client) return;
+      const email = String(dom.custAuthEmail?.value || "").trim();
+      const password = String(dom.custAuthPassword?.value || "");
+      dom.custAuthError?.classList.add("hidden");
+      if (dom.btnCustAuthSubmit) dom.btnCustAuthSubmit.disabled = true;
+
+      try {
+        if (customerRegisterMode) {
+          const { data, error } = await client.auth.signUp({ email, password });
+          if (error) throw error;
+          if (data?.session) {
+            customerSession = data.session;
+            updateCustomerAuthButtonUI();
+            dom.customerAuthModal?.classList.remove("active");
+            openCustomerOrdersModal();
+          } else {
+            showToast("Conta criada!", "Confirme seu e-mail (se solicitado) e faça login.", "success");
+            toggleCustomerAuthMode();
+          }
+        } else {
+          const { data, error } = await client.auth.signInWithPassword({ email, password });
+          if (error) throw error;
+          customerSession = data.session;
+          updateCustomerAuthButtonUI();
+          dom.customerAuthModal?.classList.remove("active");
+          openCustomerOrdersModal();
+        }
+      } catch (err) {
+        if (dom.custAuthError) {
+          dom.custAuthError.textContent = err.message || "Falha ao entrar.";
+          dom.custAuthError.classList.remove("hidden");
+        }
+      } finally {
+        if (dom.btnCustAuthSubmit) dom.btnCustAuthSubmit.disabled = false;
+      }
+    });
+
+    dom.btnCustomerLogout?.addEventListener("click", async () => {
+      await window.supabaseClient?.auth.signOut();
+      customerSession = null;
+      updateCustomerAuthButtonUI();
+      dom.customerOrdersModal?.classList.remove("active");
+      showToast("Você saiu da conta", "", "info");
+    });
+
+    // Lembrete Push de Recompra (Enterprise)
+    dom.btnEnableRepurchasePush?.addEventListener("click", subscribeRepurchasePush);
+    dom.btnOrdersEnablePush?.addEventListener("click", subscribeRepurchasePush);
   }
 
   async function init() {
@@ -1742,6 +2120,18 @@
     renderStoreBranding();
     loadCartFromStorage();
     renderCart();
+
+    // Restaura sessão do cliente se logado
+    if (window.supabaseClient) {
+      try {
+        const { data } = await window.supabaseClient.auth.getSession();
+        if (data?.session) {
+          customerSession = data.session;
+          updateCustomerAuthButtonUI();
+        }
+      } catch (_) {}
+    }
+
     await loadCatalogFromSupabase();
 
     // Se vier com ?p=produtoId na URL, abre o modal do produto diretamente

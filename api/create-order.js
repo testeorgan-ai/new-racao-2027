@@ -11,8 +11,12 @@ const {
   isValidCPF,
   normalizeProductVariations,
   generateOrderProtocol,
+  getTodaySaoPauloIso,
+  addDaysToIsoDate,
   getLojaByIdServer,
   calculateTenantLocalShipping,
+  validateTenantCouponServer,
+  incrementCouponUsageServer,
   decrementTenantProductsStock,
   sendTenantNtfyPush
 } = require("./_lib/utils");
@@ -127,8 +131,25 @@ module.exports = async (req, res) => {
     }
 
     const { supabaseUrl, serviceKey } = getSupabaseConfig();
+
+    // Identifica cliente autenticado (opcional) para alimentar seu histórico
+    let clienteUserId = null;
+    const authHeader = String(req.headers?.authorization || "").trim();
+    const bearerToken = authHeader.replace(/^Bearer\s+/i, "").trim();
+    if (bearerToken && supabaseUrl && serviceKey) {
+      try {
+        const uRes = await fetch(`${supabaseUrl}/auth/v1/user`, {
+          headers: { apikey: serviceKey, Authorization: `Bearer ${bearerToken}` }
+        });
+        if (uRes.ok) {
+          const u = await uRes.json();
+          if (isValidUuid(u?.id)) clienteUserId = u.id;
+        }
+      } catch (_) {}
+    }
+
     const prodRes = await fetch(
-      `${supabaseUrl}/rest/v1/produtos?loja_id=eq.${encodeURIComponent(loja.id)}&ativo=eq.true&id=in.(${productIds.join(",")})&select=id,nome,preco,preco_promocional,estoque,variacoes`,
+      `${supabaseUrl}/rest/v1/produtos?loja_id=eq.${encodeURIComponent(loja.id)}&ativo=eq.true&id=in.(${productIds.join(",")})&select=id,nome,preco,preco_promocional,estoque,variacoes,dias_recompra`,
       {
         method: "GET",
         headers: buildSupabaseHeaders(serviceKey, false)
@@ -143,6 +164,7 @@ module.exports = async (req, res) => {
     const productMap = new Map((dbProducts || []).map((p) => [String(p.id), p]));
 
     let subtotal = 0;
+    let maxRepurchaseDays = 0;
     const validatedItems = [];
 
     for (const reqItem of requestedItems) {
@@ -150,6 +172,10 @@ module.exports = async (req, res) => {
       const prod = productMap.get(pid);
       if (!prod) {
         return res.status(400).json({ error: "Um dos produtos do carrinho não está mais disponível nesta loja." });
+      }
+      const prodRepDays = parseInt(prod.dias_recompra || 0, 10);
+      if (Number.isInteger(prodRepDays) && prodRepDays > maxRepurchaseDays) {
+        maxRepurchaseDays = prodRepDays;
       }
 
       const qty = parseInt(reqItem?.quantidade || 1, 10);
@@ -210,12 +236,37 @@ module.exports = async (req, res) => {
       tipoEntrega
     });
 
+    // Validação e aplicação de cupom de desconto no back-end (Pro e Enterprise)
+    let cupomAplicado = "";
+    let cupomRow = null;
+    let desconto = 0;
+    const rawCoupon = String(body.cupom_codigo || "").trim();
+    if (rawCoupon) {
+      const couponCheck = await validateTenantCouponServer({
+        loja,
+        codigo: rawCoupon,
+        subtotal
+      });
+      if (!couponCheck.valid) {
+        return res.status(400).json({ error: couponCheck.error });
+      }
+      cupomAplicado = couponCheck.codigo;
+      cupomRow = couponCheck.cupom;
+      desconto = couponCheck.desconto;
+    }
+
+    const finalTotal = Math.max(0, roundMoney(subtotal - desconto + shippingCalc.taxaEntrega));
+    const proximaRecompraEm =
+      maxRepurchaseDays > 0
+        ? addDaysToIsoDate(getTodaySaoPauloIso(), maxRepurchaseDays)
+        : null;
+
     let trocoPara = null;
     if (formaPagamento === "dinheiro_entrega" && body.troco_para !== null && body.troco_para !== undefined && body.troco_para !== "") {
       const parsedChange = Number(body.troco_para);
-      if (!Number.isFinite(parsedChange) || parsedChange < shippingCalc.total) {
+      if (!Number.isFinite(parsedChange) || parsedChange < finalTotal) {
         return res.status(400).json({
-          error: `O valor do troco deve ser maior ou igual ao total (${formatBRL(shippingCalc.total)}).`
+          error: `O valor do troco deve ser maior ou igual ao total (${formatBRL(finalTotal)}).`
         });
       }
       trocoPara = roundMoney(parsedChange);
@@ -230,6 +281,7 @@ module.exports = async (req, res) => {
       headers: buildSupabaseHeaders(serviceKey, true),
       body: JSON.stringify({
         loja_id: loja.id,
+        cliente_user_id: clienteUserId,
         protocolo,
         cliente_nome: clienteNome,
         cliente_cpf: clienteCpf,
@@ -238,11 +290,14 @@ module.exports = async (req, res) => {
         tipo_entrega: shippingCalc.tipoEntrega,
         endereco_entrega: enderecoEntrega,
         taxa_entrega: shippingCalc.taxaEntrega,
+        cupom_codigo: cupomAplicado,
+        desconto,
         subtotal,
-        total: shippingCalc.total,
+        total: finalTotal,
         forma_pagamento: formaPagamento,
         troco_para: trocoPara,
         observacoes,
+        proxima_recompra_em: proximaRecompraEm,
         status: initialStatus,
         itens_resumo: validatedItems
       })
@@ -276,6 +331,14 @@ module.exports = async (req, res) => {
         }))
       )
     });
+
+    // Incrementa uso do cupom se aplicado
+    if (cupomRow) {
+      await incrementCouponUsageServer({
+        cupomId: cupomRow.id,
+        currentUses: cupomRow.usos_atuais
+      });
+    }
 
     // Se pagamento na entrega: baixa estoque e envia push ntfy imediatamente
     if (payOnDelivery) {

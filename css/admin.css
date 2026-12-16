@@ -1219,3 +1219,50 @@
   border-radius: var(--radius-sm);
   padding: 12px 14px;
 }
+
+/* SINALIZADOR DE PEDIDO (PULSO 12S), TRAVA DE PLANO E RECOMPRA */
+@keyframes pulseBadge {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: var(--shadow-glow-sm);
+  }
+  50% {
+    transform: scale(1.12);
+    box-shadow: var(--shadow-glow-md);
+  }
+}
+
+.admin-alert-badge.is-pulsing {
+  animation: pulseBadge 1.5s infinite;
+}
+
+.plan-lock-panel {
+  background: var(--color-warning-soft);
+  border: 1px solid var(--color-warning-border);
+  color: var(--color-warning-light);
+  border-radius: var(--radius-md);
+  padding: 20px;
+  margin-bottom: 16px;
+}
+
+.plan-lock-panel h3 {
+  font-family: var(--font-heading);
+  margin-bottom: 6px;
+}
+
+.recompra-card {
+  background: var(--bg-surface-subtle);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  padding: 14px 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.recompra-card.is-due {
+  border-color: var(--color-accent-border);
+  background: var(--color-accent-soft);
+}

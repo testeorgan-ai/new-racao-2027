@@ -246,11 +246,15 @@ function getSafeBaseUrl(req) {
  */
 async function getPlanFeaturesServer(planoCodigo) {
   const code = String(planoCodigo || "basico").trim().toLowerCase();
-  const defaultIsPaidTier = code === "pro" || code === "enterprise";
+  const isProOrAbove = code === "pro" || code === "enterprise";
+  const isEnterprise = code === "enterprise";
   const fallback = {
-    permite_dominio_proprio: defaultIsPaidTier,
-    permite_mp_online: defaultIsPaidTier,
-    permite_ntfy: defaultIsPaidTier
+    permite_dominio_proprio: isProOrAbove,
+    permite_mp_online: isProOrAbove,
+    permite_cupons: isProOrAbove,
+    permite_ntfy: isEnterprise,
+    permite_recompra_notif: isEnterprise,
+    suporte_24h_prioritario: isEnterprise
   };
 
   const { supabaseUrl, serviceKey } = getSupabaseConfig();
@@ -258,7 +262,7 @@ async function getPlanFeaturesServer(planoCodigo) {
 
   try {
     const res = await fetch(
-      `${supabaseUrl}/rest/v1/planos_saas?codigo=eq.${encodeURIComponent(code)}&select=permite_dominio_proprio,permite_mp_online,permite_ntfy&limit=1`,
+      `${supabaseUrl}/rest/v1/planos_saas?codigo=eq.${encodeURIComponent(code)}&select=permite_dominio_proprio,permite_mp_online,permite_ntfy,permite_cupons,permite_recompra_notif,suporte_24h_prioritario&limit=1`,
       {
         method: "GET",
         headers: buildSupabaseHeaders(serviceKey, false)
@@ -272,7 +276,10 @@ async function getPlanFeaturesServer(planoCodigo) {
     return {
       permite_dominio_proprio: Boolean(row.permite_dominio_proprio),
       permite_mp_online: Boolean(row.permite_mp_online),
-      permite_ntfy: Boolean(row.permite_ntfy)
+      permite_cupons: Boolean(row.permite_cupons),
+      permite_ntfy: Boolean(row.permite_ntfy),
+      permite_recompra_notif: Boolean(row.permite_recompra_notif),
+      suporte_24h_prioritario: Boolean(row.suporte_24h_prioritario)
     };
   } catch (_) {
     return fallback;
@@ -718,6 +725,96 @@ async function activateSaasInvoiceAndExtendStore({ faturaId, mpPaymentId, mpStat
   };
 }
 
+/**
+ * Valida um cupom de desconto para a loja e calcula o valor do desconto no servidor.
+ */
+async function validateTenantCouponServer({ loja, codigo, subtotal = 0 }) {
+  const cleanCode = String(codigo || "").trim().toUpperCase();
+  if (!cleanCode) return { valid: false, error: "Informe o código do cupom." };
+
+  if (loja?.plan_features && loja.plan_features.permite_cupons === false) {
+    return { valid: false, error: "Cupons de desconto não estão habilitados no plano desta loja." };
+  }
+
+  const { supabaseUrl, serviceKey } = getSupabaseConfig();
+  if (!supabaseUrl || !serviceKey) {
+    return { valid: false, error: "Servidor sem configuração do Supabase." };
+  }
+
+  const res = await fetch(
+    `${supabaseUrl}/rest/v1/cupons_desconto?loja_id=eq.${encodeURIComponent(loja.id)}&codigo=eq.${encodeURIComponent(cleanCode)}&ativo=eq.true&select=*&limit=1`,
+    {
+      method: "GET",
+      headers: buildSupabaseHeaders(serviceKey, false)
+    }
+  );
+  if (!res.ok) {
+    return { valid: false, error: "Não foi possível consultar o cupom." };
+  }
+
+  const rows = await res.json();
+  const cupom = Array.isArray(rows) ? rows[0] : null;
+  if (!cupom) {
+    return { valid: false, error: "Cupom inválido ou inativo." };
+  }
+
+  const today = getTodaySaoPauloIso();
+  if (cupom.valido_ate && String(cupom.valido_ate).slice(0, 10) < today) {
+    return { valid: false, error: "Este cupom já expirou." };
+  }
+
+  if (cupom.limite_usos !== null && cupom.limite_usos !== undefined) {
+    if (Number(cupom.usos_atuais || 0) >= Number(cupom.limite_usos)) {
+      return { valid: false, error: "Este cupom atingiu o limite máximo de usos." };
+    }
+  }
+
+  const sub = Math.max(0, roundMoney(subtotal));
+  const minVal = Math.max(0, roundMoney(cupom.valor_minimo || 0));
+  if (minVal > 0 && sub < minVal) {
+    return {
+      valid: false,
+      error: `Este cupom exige compra mínima de ${formatBRL(minVal)}.`
+    };
+  }
+
+  let desconto = 0;
+  if (cupom.tipo === "percentual") {
+    const pct = Math.min(100, Math.max(0, Number(cupom.valor || 0)));
+    desconto = roundMoney(sub * (pct / 100));
+  } else {
+    desconto = roundMoney(Number(cupom.valor || 0));
+  }
+
+  desconto = Math.min(sub, Math.max(0, desconto));
+
+  return {
+    valid: true,
+    cupom,
+    codigo: cupom.codigo,
+    tipo: cupom.tipo,
+    valor: Number(cupom.valor),
+    desconto
+  };
+}
+
+async function incrementCouponUsageServer({ cupomId, currentUses }) {
+  if (!isValidUuid(cupomId)) return;
+  const { supabaseUrl, serviceKey } = getSupabaseConfig();
+  if (!supabaseUrl || !serviceKey) return;
+
+  await fetch(
+    `${supabaseUrl}/rest/v1/cupons_desconto?id=eq.${encodeURIComponent(cupomId)}`,
+    {
+      method: "PATCH",
+      headers: buildSupabaseHeaders(serviceKey, false),
+      body: JSON.stringify({
+        usos_atuais: Math.max(0, Number(currentUses || 0)) + 1
+      })
+    }
+  ).catch(() => {});
+}
+
 module.exports = {
   getPlatformConfig,
   cleanEnv,
@@ -749,5 +846,7 @@ module.exports = {
   sendTenantNtfyPush,
   markTenantOrderPaidAndDecrementStock,
   verifyMpWebhookSignature,
-  activateSaasInvoiceAndExtendStore
+  activateSaasInvoiceAndExtendStore,
+  validateTenantCouponServer,
+  incrementCouponUsageServer
 };

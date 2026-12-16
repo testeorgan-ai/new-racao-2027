@@ -123,13 +123,20 @@
           <input type="search" id="searchInput" placeholder="Buscar rações, marcas, petiscos..." autocomplete="off" />
         </div>
 
-        <button id="openCartBtn" type="button" class="cart-trigger" aria-label="Abrir carrinho de compras">
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/>
-          </svg>
-          <span id="cartTriggerLabel" class="cart-trigger-label">Carrinho</span>
-          <span id="cartBadge" class="cart-badge">0</span>
-        </button>
+        <div class="header-actions-group" style="display:flex;align-items:center;gap:10px;">
+          <button id="openCustomerAuthBtn" type="button" class="customer-trigger" aria-label="Minha Conta e Pedidos">
+            <span>👤</span>
+            <span id="customerAuthBtnLabel">Entrar</span>
+          </button>
+
+          <button id="openCartBtn" type="button" class="cart-trigger" aria-label="Abrir carrinho de compras">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/>
+            </svg>
+            <span id="cartTriggerLabel" class="cart-trigger-label">Carrinho</span>
+            <span id="cartBadge" class="cart-badge">0</span>
+          </button>
+        </div>
       </div>
 
       <nav class="category-bar" aria-label="Categorias de produtos">
@@ -314,11 +321,25 @@
           <div id="minOrderWarningBox" class="min-order-warning hidden"></div>
         </div>
 
+        <!-- CUPOM DE DESCONTO (PRO E ENTERPRISE) -->
+        <div id="couponBox" class="coupon-box hidden">
+          <label for="couponInput">Cupom de desconto:</label>
+          <div class="coupon-row">
+            <input type="text" id="couponInput" placeholder="Ex: BEMVINDO10" maxlength="32" autocomplete="off" />
+            <button id="btnApplyCoupon" type="button" class="btn btn-outline btn-sm">Aplicar</button>
+          </div>
+          <div id="couponFeedback" class="coupon-feedback hidden"></div>
+        </div>
+
         <!-- RESUMO DE VALORES -->
         <div class="cart-totals">
           <div class="total-row">
             <span>Subtotal</span>
             <span id="subtotalValue">R$ 0,00</span>
+          </div>
+          <div id="couponDiscountRow" class="total-row discount-row hidden">
+            <span>Desconto Cupom</span>
+            <span id="couponDiscountValue">- R$ 0,00</span>
           </div>
           <div class="total-row">
             <span>Taxa de Entrega</span>
@@ -481,8 +502,64 @@
           <p id="checkoutSuccessNote" class="success-note">
             Recebemos seu pedido com sucesso! A loja já está separando os itens para entrega.
           </p>
+          <button id="btnEnableRepurchasePush" type="button" class="btn btn-outline btn-sm push-optin-btn hidden" style="margin-bottom:12px;">
+            🔔 Avisar no meu celular quando a ração estiver acabando
+          </button>
           <button id="btnFinishOrder" type="button" class="btn btn-primary">Voltar para a Loja</button>
         </div>
+      </div>
+    </div>
+
+    <!-- MODAL DE LOGIN / CADASTRO DO CLIENTE -->
+    <div id="customerAuthModal" class="modal-backdrop" role="dialog" aria-modal="true">
+      <div class="modal-card checkout-modal-card" style="max-width:440px;">
+        <button id="closeCustomerAuthModal" type="button" class="modal-close-btn" aria-label="Fechar login">✕</button>
+        <div class="checkout-header">
+          <span class="hero-pill">ÁREA DO CLIENTE</span>
+          <h2 id="custAuthTitle">Entrar na Minha Conta</h2>
+          <p id="custAuthSubtitle">Acesse seu histórico de pedidos e repita compras em 1 clique.</p>
+        </div>
+
+        <form id="customerAuthForm" class="checkout-form">
+          <div class="form-group">
+            <label for="custAuthEmail">E-mail *</label>
+            <input type="email" id="custAuthEmail" required placeholder="seu@email.com" />
+          </div>
+          <div class="form-group">
+            <label for="custAuthPassword">Senha *</label>
+            <input type="password" id="custAuthPassword" required minlength="6" placeholder="Mínimo 6 caracteres" />
+          </div>
+          <div id="custAuthError" class="age-denied-msg hidden"></div>
+          <button type="submit" id="btnCustAuthSubmit" class="btn btn-primary btn-full">Entrar e Ver Meus Pedidos</button>
+        </form>
+
+        <div style="text-align:center;margin-top:12px;">
+          <button type="button" id="btnToggleCustAuthMode" class="btn-link-muted">
+            Primeira vez? Criar conta rápida de cliente
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: MEUS PEDIDOS DO CLIENTE LOGADO -->
+    <div id="customerOrdersModal" class="modal-backdrop" role="dialog" aria-modal="true">
+      <div class="modal-card checkout-modal-card" style="max-width:680px;">
+        <button id="closeCustomerOrdersModal" type="button" class="modal-close-btn" aria-label="Fechar pedidos">✕</button>
+        <div class="checkout-header" style="margin-bottom:14px;">
+          <span class="hero-pill">MEUS PEDIDOS</span>
+          <h2>Histórico na Loja</h2>
+          <p style="font-size:0.84rem;color:var(--text-muted);">
+            Conectado como <strong id="customerOrdersEmail"></strong>
+          </p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+            <button id="btnOrdersEnablePush" type="button" class="btn btn-outline btn-sm hidden">
+              🔔 Ativar Lembretes de Recompra
+            </button>
+            <button id="btnCustomerLogout" type="button" class="btn btn-ghost btn-sm">Sair da Conta</button>
+          </div>
+        </div>
+
+        <div id="customerOrdersList" style="display:flex;flex-direction:column;gap:12px;"></div>
       </div>
     </div>
 

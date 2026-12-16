@@ -348,6 +348,18 @@
                 <span>Permite App Notificações (ntfy)</span>
               </label>
               <label class="checkbox-row">
+                <input type="checkbox" name="permite_cupons" ${p.permite_cupons ? "checked" : ""} />
+                <span>Permite Cupons</span>
+              </label>
+              <label class="checkbox-row">
+                <input type="checkbox" name="permite_recompra_notif" ${p.permite_recompra_notif ? "checked" : ""} />
+                <span>Permite Recompra (Push + Radar)</span>
+              </label>
+              <label class="checkbox-row">
+                <input type="checkbox" name="suporte_24h_prioritario" ${p.suporte_24h_prioritario ? "checked" : ""} />
+                <span>Suporte 24h Prioritário</span>
+              </label>
+              <label class="checkbox-row">
                 <input type="checkbox" name="destaque" ${p.destaque ? "checked" : ""} />
                 <span>Plano Recomendado</span>
               </label>
@@ -706,6 +718,9 @@
           permite_dominio_proprio: form.querySelector('[name="permite_dominio_proprio"]')?.checked,
           permite_mp_online: form.querySelector('[name="permite_mp_online"]')?.checked,
           permite_ntfy: form.querySelector('[name="permite_ntfy"]')?.checked,
+          permite_cupons: form.querySelector('[name="permite_cupons"]')?.checked,
+          permite_recompra_notif: form.querySelector('[name="permite_recompra_notif"]')?.checked,
+          suporte_24h_prioritario: form.querySelector('[name="suporte_24h_prioritario"]')?.checked,
           destaque: form.querySelector('[name="destaque"]')?.checked,
           ativo: form.querySelector('[name="ativo"]')?.checked
         });

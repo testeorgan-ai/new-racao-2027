@@ -161,7 +161,11 @@
       <div class="admin-tabs">
         <button type="button" class="admin-tab-btn active" data-tab="produtos">📦 Produtos &amp; Pesos</button>
         <button type="button" class="admin-tab-btn" data-tab="categorias">🏷️ Categorias</button>
-        <button type="button" class="admin-tab-btn" data-tab="pedidos">🧾 Pedidos</button>
+        <button type="button" class="admin-tab-btn" data-tab="pedidos">
+          🧾 Pedidos <span id="adminOrdersAlertBadge" class="admin-alert-badge hidden">0</span>
+        </button>
+        <button type="button" class="admin-tab-btn" data-tab="cupons">🎟️ Cupons</button>
+        <button type="button" class="admin-tab-btn" data-tab="recompra">🔔 Recompra</button>
         <button type="button" class="admin-tab-btn" data-tab="lojaConfig">⚙️ Minha Loja &amp; Mercado Pago</button>
         <button type="button" class="admin-tab-btn" data-tab="assinatura">💳 Meu Plano &amp; Assinatura</button>
       </div>
@@ -199,6 +203,11 @@
                   <label for="prodPromoPrice">Preço Promocional (R$)</label>
                   <input type="number" id="prodPromoPrice" step="0.01" min="0" placeholder="Opcional" />
                 </div>
+              </div>
+
+              <div class="form-group">
+                <label for="prodDiasRecompra">Duração média p/ Lembrete de Recompra (dias — opcional)</label>
+                <input type="number" id="prodDiasRecompra" min="1" placeholder="Ex: 30 (avisa o cliente após 30 dias — Plano Enterprise)" />
               </div>
 
               <!-- ATRIBUTOS DE CASA DE RAÇÃO / PET SHOP -->
@@ -364,6 +373,7 @@
                 <option value="entregue">Entregue</option>
                 <option value="cancelado">Cancelado</option>
               </select>
+              <button id="btnToggleOrderSound" type="button" class="btn btn-ghost btn-sm">🔊 Som: Ligado</button>
               <button id="btnRefreshOrders" type="button" class="btn btn-outline btn-sm">↻ Atualizar</button>
             </div>
           </div>
@@ -548,6 +558,91 @@
             <h2>Minhas Faturas</h2>
           </div>
           <div id="invoicesHistoryList" class="admin-list"></div>
+        </div>
+      </section>
+
+      <!-- ABA 6: CUPONS DE DESCONTO (PRO E ENTERPRISE) -->
+      <section id="tabCupons" class="admin-tab-content hidden">
+        <div id="couponsLockedBox" class="plan-lock-panel hidden">
+          <h3>🔒 Cupons de Desconto disponíveis a partir do Plano Pro</h3>
+          <p style="font-size:0.88rem;margin-bottom:12px;">
+            Crie códigos promocionais em % ou R$ fixo para fidelizar tutores e aumentar o ticket médio.
+          </p>
+          <button type="button" class="btn btn-primary btn-sm" data-jump-plans="1">Fazer Upgrade para Pro →</button>
+        </div>
+
+        <div id="couponsContentWrap" class="admin-grid">
+          <div class="admin-panel">
+            <h2>Novo Cupom de Desconto</h2>
+            <form id="couponForm" class="checkout-form">
+              <div class="form-group">
+                <label for="cupomCodigo">Código do Cupom *</label>
+                <input type="text" id="cupomCodigo" required maxlength="32" placeholder="Ex: BEMVINDO10" style="text-transform:uppercase;" />
+              </div>
+
+              <div class="form-grid-2">
+                <div class="form-group">
+                  <label for="cupomTipo">Tipo de Desconto</label>
+                  <select id="cupomTipo">
+                    <option value="percentual">Porcentagem (%)</option>
+                    <option value="valor_fixo">Valor Fixo (R$)</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="cupomValor">Valor *</label>
+                  <input type="number" id="cupomValor" step="0.01" min="0.01" required placeholder="10" />
+                </div>
+              </div>
+
+              <div class="form-grid-3">
+                <div class="form-group">
+                  <label for="cupomMinimo">Pedido Mínimo (R$)</label>
+                  <input type="number" id="cupomMinimo" step="0.01" min="0" value="0" />
+                </div>
+                <div class="form-group">
+                  <label for="cupomLimite">Limite de Usos</label>
+                  <input type="number" id="cupomLimite" min="1" placeholder="Ilimitado" />
+                </div>
+                <div class="form-group">
+                  <label for="cupomValidade">Válido Até</label>
+                  <input type="date" id="cupomValidade" />
+                </div>
+              </div>
+
+              <button type="submit" id="btnSaveCoupon" class="btn btn-primary btn-full">Criar Cupom</button>
+            </form>
+          </div>
+
+          <div class="admin-panel">
+            <div class="panel-header-row">
+              <h2>Cupons da Loja</h2>
+            </div>
+            <div id="adminCouponsList" class="admin-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ABA 7: RADAR & NOTIFICAÇÃO DE RECOMPRA (PLANO ENTERPRISE) -->
+      <section id="tabRecompra" class="admin-tab-content hidden">
+        <div id="recompraLockedBox" class="plan-lock-panel hidden">
+          <h3>🔒 Lembretes Automáticos de Recompra exclusivos do Plano Enterprise</h3>
+          <p style="font-size:0.88rem;margin-bottom:12px;">
+            Receba alertas de clientes cuja ração está acabando, envie Web Push no celular e lembre em 1 clique no WhatsApp — além de notificações ntfy e Suporte 24h Prioritário.
+          </p>
+          <button type="button" class="btn btn-primary btn-sm" data-jump-plans="1">Fazer Upgrade para Enterprise →</button>
+        </div>
+
+        <div id="recompraContentWrap" class="admin-panel">
+          <div class="panel-header-row">
+            <div>
+              <h2>Radar de Recompra de Ração</h2>
+              <p class="results-subtitle" style="margin:0;">
+                Clientes que compraram produtos com ciclo em dias cadastrado.
+              </p>
+            </div>
+            <button type="button" id="btnRefreshRecompra" class="btn btn-outline btn-sm">↻ Atualizar</button>
+          </div>
+          <div id="adminRecompraList" class="admin-list"></div>
         </div>
       </section>
     </main>

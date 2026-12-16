@@ -215,6 +215,25 @@ grant execute on function public.user_owns_loja(uuid) to authenticated;
 revoke all on function public.is_loja_ativa(uuid) from public;
 grant execute on function public.is_loja_ativa(uuid) to anon, authenticated;
 
+create or replace function public.loja_permite_cupons(p_loja_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.lojas l
+    join public.planos_saas p on p.codigo = l.plano
+    where l.id = p_loja_id
+      and coalesce(p.permite_cupons, false) = true
+  );
+$$;
+
+revoke all on function public.loja_permite_cupons(uuid) from public;
+grant execute on function public.loja_permite_cupons(uuid) to authenticated;
+
 -- ----------------------------------------------------------------------------
 -- 3.5 TABELA DE PLANOS SAAS (CRIADA ANTES DA VIEW lojas_publicas)
 -- ----------------------------------------------------------------------------
@@ -229,6 +248,9 @@ create table if not exists public.planos_saas (
   permite_dominio_proprio boolean not null default false,
   permite_mp_online boolean not null default false,
   permite_ntfy boolean not null default false,
+  permite_cupons boolean not null default false,
+  permite_recompra_notif boolean not null default false,
+  suporte_24h_prioritario boolean not null default false,
   destaque boolean not null default false,
   beneficios jsonb not null default '[]'::jsonb,
   ativo boolean not null default true,
@@ -238,7 +260,9 @@ create table if not exists public.planos_saas (
 
 insert into public.planos_saas (
   codigo, nome, descricao, preco_mensal, dias_ciclo, limite_produtos,
-  permite_dominio_proprio, permite_mp_online, permite_ntfy, destaque, beneficios, ativo, ordem
+  permite_dominio_proprio, permite_mp_online, permite_ntfy,
+  permite_cupons, permite_recompra_notif, suporte_24h_prioritario,
+  destaque, beneficios, ativo, ordem
 )
 values
   (
@@ -252,37 +276,46 @@ values
     false,
     false,
     false,
-    '["Até 50 produtos cadastrados", "Link exclusivo (?loja=sua-loja)", "Entrega local via motoboy e retirada grátis", "Pagamento na Entrega (Dinheiro com troco / Maquininha)"]'::jsonb,
+    false,
+    false,
+    false,
+    '["Até 50 produtos cadastrados", "Login do cliente + Histórico de pedidos", "Sinalizador de pedidos ao vivo no painel", "Pagamento na Entrega (Dinheiro / Maquininha)"]'::jsonb,
     true,
     1
   ),
   (
     'pro',
     'Plano Pro',
-    'Produtos ilimitados, domínio próprio, MP Online e notificações no App.',
+    'Produtos ilimitados, domínio próprio, MP Online e cupons de desconto.',
     89.90,
     30,
     null,
     true,
     true,
+    false,
     true,
+    false,
+    false,
     true,
-    '["Produtos ilimitados", "Domínio próprio (sualoja.com.br)", "Mercado Pago Online (Pix e Cartão no site)", "Notificações instantâneas no App (ntfy)"]'::jsonb,
+    '["Produtos ilimitados", "Domínio próprio (sualoja.com.br)", "Mercado Pago Online (Pix e Cartão no site)", "Cupons de desconto promocionais"]'::jsonb,
     true,
     2
   ),
   (
     'enterprise',
     'Plano Enterprise',
-    'Para grandes pet shops, redes ou implantação assistida completa.',
+    'Notificações no app, lembrete automático de recompra e suporte 24h prioritário.',
     149.90,
     30,
     null,
     true,
     true,
     true,
+    true,
+    true,
+    true,
     false,
-    '["Tudo do Plano Pro sem limites", "Domínio próprio e Mercado Pago Online", "Notificações instantâneas no App (ntfy)", "Apoio dedicado na configuração de MP e DNS"]'::jsonb,
+    '["Tudo do Plano Pro sem limites", "Notificações push de pedidos no App (ntfy)", "Lembrete automático de recompra (Push + Radar WhatsApp)", "Suporte 24h com Prioridade máxima"]'::jsonb,
     true,
     3
   )
@@ -343,6 +376,8 @@ select
     and coalesce(length(trim(l.mp_access_token)), 0) > 10
     and coalesce(length(trim(l.mp_public_key)), 0) > 10
   ) as aceita_pagamento_online,
+  coalesce(p.permite_cupons, false) as aceita_cupons,
+  coalesce(p.permite_recompra_notif, false) as aceita_notificacao_recompra,
   l.aberto,
   l.mensagem_fechado,
   l.ativo,
@@ -396,6 +431,7 @@ create table if not exists public.produtos (
   variacoes jsonb not null default '[]'::jsonb,
   -- Ex: {"especie": "Cães", "idade_pet": "Adulto", "porte": "Médio/Grande", "sabor": "Carne & Arroz", "marca": "Premier"}
   atributos jsonb not null default '{}'::jsonb,
+  dias_recompra integer default null check (dias_recompra is null or dias_recompra > 0),
   destaque boolean not null default false,
   ativo boolean not null default true,
   created_at timestamptz not null default timezone('utc', now()),
@@ -414,6 +450,7 @@ create trigger trg_produtos_updated_at
 create table if not exists public.pedidos (
   id uuid primary key default gen_random_uuid(),
   loja_id uuid not null references public.lojas(id) on delete cascade,
+  cliente_user_id uuid references auth.users(id) on delete set null,
   protocolo text not null,
   cliente_nome text not null,
   cliente_cpf text not null default '',
@@ -423,11 +460,15 @@ create table if not exists public.pedidos (
   -- Ex: {"rua": "...", "numero": "...", "bairro": "...", "complemento": "...", "referencia": "..."}
   endereco_entrega jsonb not null default '{}'::jsonb,
   taxa_entrega numeric(10, 2) not null default 0 check (taxa_entrega >= 0),
+  cupom_codigo text not null default '',
+  desconto numeric(10, 2) not null default 0 check (desconto >= 0),
   subtotal numeric(10, 2) not null default 0 check (subtotal >= 0),
   total numeric(10, 2) not null default 0 check (total >= 0),
   forma_pagamento text not null default 'mp_online' check (forma_pagamento in ('mp_online', 'dinheiro_entrega', 'cartao_entrega')),
   troco_para numeric(10, 2) check (troco_para is null or troco_para >= 0),
   observacoes text not null default '',
+  proxima_recompra_em date default null,
+  lembrete_recompra_enviado_em timestamptz default null,
   status text not null default 'pendente' check (
     status in (
       'pendente',
@@ -448,6 +489,8 @@ create table if not exists public.pedidos (
 );
 
 create index if not exists idx_pedidos_loja_created on public.pedidos(loja_id, created_at desc);
+create index if not exists idx_pedidos_cliente_user_id on public.pedidos(loja_id, cliente_user_id, created_at desc);
+create index if not exists idx_pedidos_proxima_recompra on public.pedidos(loja_id, proxima_recompra_em) where proxima_recompra_em is not null;
 create index if not exists idx_pedidos_protocolo on public.pedidos(protocolo);
 create index if not exists idx_pedidos_mp_payment_id on public.pedidos(mp_payment_id);
 
@@ -552,13 +595,95 @@ create policy "produtos_owner_all"
   using (public.user_owns_loja(loja_id))
   with check (public.user_owns_loja(loja_id));
 
--- Políticas de PEDIDOS (somente dono da loja via painel; criação pública via /api/create-order com service_role)
+-- Políticas de PEDIDOS (dono da loja gerencia; cliente autenticado consulta apenas seus próprios pedidos)
 drop policy if exists "pedidos_owner_all" on public.pedidos;
 create policy "pedidos_owner_all"
   on public.pedidos for all
   to authenticated
   using (public.user_owns_loja(loja_id))
   with check (public.user_owns_loja(loja_id));
+
+drop policy if exists "pedidos_customer_select" on public.pedidos;
+create policy "pedidos_customer_select"
+  on public.pedidos for select
+  to authenticated
+  using (auth.uid() = cliente_user_id);
+
+-- Cupons de desconto por loja (Pro e Enterprise)
+create table if not exists public.cupons_desconto (
+  id uuid primary key default gen_random_uuid(),
+  loja_id uuid not null references public.lojas(id) on delete cascade,
+  codigo text not null,
+  tipo text not null default 'percentual' check (tipo in ('percentual', 'valor_fixo')),
+  valor numeric(10, 2) not null check (valor > 0),
+  valor_minimo numeric(10, 2) not null default 0 check (valor_minimo >= 0),
+  limite_usos integer check (limite_usos is null or limite_usos > 0),
+  usos_atuais integer not null default 0 check (usos_atuais >= 0),
+  valido_ate date default null,
+  ativo boolean not null default true,
+  created_at timestamptz not null default timezone('utc', now()),
+  updated_at timestamptz not null default timezone('utc', now()),
+  constraint cupons_loja_codigo_unique unique (loja_id, codigo)
+);
+
+create index if not exists idx_cupons_loja_id on public.cupons_desconto(loja_id, ativo);
+
+drop trigger if exists trg_cupons_desconto_updated_at on public.cupons_desconto;
+create trigger trg_cupons_desconto_updated_at
+  before update on public.cupons_desconto
+  for each row execute function public.set_updated_at();
+
+alter table public.cupons_desconto enable row level security;
+
+revoke all on public.cupons_desconto from anon;
+grant select, insert, update, delete on public.cupons_desconto to authenticated;
+
+drop policy if exists "cupons_owner_select" on public.cupons_desconto;
+create policy "cupons_owner_select"
+  on public.cupons_desconto for select
+  to authenticated
+  using (public.user_owns_loja(loja_id));
+
+drop policy if exists "cupons_owner_write" on public.cupons_desconto;
+create policy "cupons_owner_write"
+  on public.cupons_desconto for all
+  to authenticated
+  using (public.user_owns_loja(loja_id) and public.loja_permite_cupons(loja_id))
+  with check (public.user_owns_loja(loja_id) and public.loja_permite_cupons(loja_id));
+
+-- Inscrições Web Push para Lembrete de Recompra (Enterprise)
+create table if not exists public.push_subscriptions (
+  id uuid primary key default gen_random_uuid(),
+  loja_id uuid not null references public.lojas(id) on delete cascade,
+  cliente_user_id uuid references auth.users(id) on delete set null,
+  cliente_whatsapp text not null default '',
+  endpoint text not null,
+  p256dh text not null,
+  auth text not null,
+  ativo boolean not null default true,
+  created_at timestamptz not null default timezone('utc', now()),
+  updated_at timestamptz not null default timezone('utc', now()),
+  constraint push_subs_loja_endpoint_unique unique (loja_id, endpoint)
+);
+
+create index if not exists idx_push_subs_loja_id on public.push_subscriptions(loja_id, ativo);
+
+drop trigger if exists trg_push_subs_updated_at on public.push_subscriptions;
+create trigger trg_push_subs_updated_at
+  before update on public.push_subscriptions
+  for each row execute function public.set_updated_at();
+
+alter table public.push_subscriptions enable row level security;
+
+revoke all on public.push_subscriptions from anon;
+revoke insert, update, delete on public.push_subscriptions from authenticated;
+grant select on public.push_subscriptions to authenticated;
+
+drop policy if exists "push_subs_select_owner_or_customer" on public.push_subscriptions;
+create policy "push_subs_select_owner_or_customer"
+  on public.push_subscriptions for select
+  to authenticated
+  using (public.user_owns_loja(loja_id) or auth.uid() = cliente_user_id);
 
 -- Políticas de ITENS_PEDIDO
 drop policy if exists "itens_pedido_owner_all" on public.itens_pedido;
