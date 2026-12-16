@@ -1341,3 +1341,589 @@
   border-color: var(--color-accent-border);
   background: var(--color-accent-soft);
 }
+
+/* ==========================================================================
+   DASHBOARD FINANCEIRO & CALENDÁRIO DO LOJISTA
+   Consome exclusivamente os tokens declarados em css/theme.css
+   ========================================================================== */
+.admin-tab-btn.is-first-tab {
+  order: -1;
+}
+
+.dash-toolbar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.dash-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dash-filters-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+.dash-period-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 5px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-md);
+}
+
+.dash-period-btn {
+  padding: 7px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-heading);
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+
+.dash-period-btn:hover {
+  color: var(--text-main);
+  background: var(--bg-surface-hover);
+}
+
+.dash-period-btn.is-active {
+  background: var(--gradient-primary);
+  color: var(--text-on-primary);
+  box-shadow: var(--shadow-glow-sm);
+}
+
+.dash-custom-dates {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  background: var(--bg-surface-subtle);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  padding: 6px 10px;
+}
+
+.dash-custom-dates label {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.dash-custom-dates input[type="date"] {
+  background: var(--bg-input);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-xs);
+  color: var(--text-main);
+  padding: 5px 8px;
+  font-size: 0.82rem;
+}
+
+.dash-quick-strip {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.dash-quick-card {
+  background: var(--bg-surface-subtle);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.dash-quick-card span {
+  display: block;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  font-weight: 700;
+}
+
+.dash-quick-card strong {
+  display: block;
+  font-family: var(--font-heading);
+  font-size: 1.15rem;
+  color: var(--text-main);
+  margin-top: 2px;
+}
+
+.dash-quick-card small {
+  font-size: 0.76rem;
+  color: var(--color-accent);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.dash-kpis-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 12px;
+}
+
+.dash-kpi-card {
+  background: var(--bg-card-elevated);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+}
+
+.dash-kpi-card.is-highlight {
+  border-color: var(--color-primary-border);
+  background: var(--color-primary-soft);
+}
+
+.dash-kpi-label {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  font-weight: 700;
+}
+
+.dash-kpi-value {
+  font-family: var(--font-heading);
+  font-size: 1.45rem;
+  font-weight: 800;
+  color: var(--text-main);
+  margin: 6px 0 4px;
+}
+
+.dash-kpi-sub {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.dash-kpi-delta {
+  display: inline-block;
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+}
+
+.dash-kpi-delta.is-up {
+  background: var(--color-success-soft);
+  border: 1px solid var(--color-success-border);
+  color: var(--color-success-light);
+}
+
+.dash-kpi-delta.is-down {
+  background: var(--color-danger-soft);
+  border: 1px solid var(--color-danger-border);
+  color: var(--color-danger-light);
+}
+
+.dash-kpi-delta.is-flat {
+  background: var(--bg-surface-strong);
+  border: 1px solid var(--border-light);
+  color: var(--text-muted);
+}
+
+.dash-grid-2 {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 20px;
+}
+
+.dash-chart-wrap {
+  min-height: 220px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding-top: 10px;
+}
+
+.dash-bars-container {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 185px;
+  padding: 12px 4px 4px;
+  border-bottom: 1px solid var(--border-light);
+  overflow-x: auto;
+}
+
+.dash-bar-col {
+  flex: 1;
+  min-width: 24px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.dash-bar-value {
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.dash-bar-track {
+  width: 100%;
+  max-width: 34px;
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: var(--bg-surface-subtle);
+  border-radius: var(--radius-xs) var(--radius-xs) 0 0;
+  overflow: hidden;
+}
+
+.dash-bar-fill {
+  width: 100%;
+  min-height: 3px;
+  background: var(--gradient-progress);
+  border-radius: var(--radius-xs) var(--radius-xs) 0 0;
+  transition: height 0.25s ease;
+}
+
+.dash-bar-fill.is-zero {
+  min-height: 2px;
+  background: var(--border-light);
+}
+
+.dash-bar-label {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.dash-breakdown-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dash-breakdown-row {
+  background: var(--bg-surface-subtle);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+}
+
+.dash-breakdown-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+  margin-bottom: 6px;
+}
+
+.dash-breakdown-top strong {
+  color: var(--text-main);
+}
+
+.dash-breakdown-bar {
+  width: 100%;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-input);
+  overflow: hidden;
+}
+
+.dash-breakdown-fill {
+  height: 100%;
+  background: var(--gradient-primary);
+  border-radius: var(--radius-pill);
+}
+
+.dash-breakdown-meta {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  margin-top: 5px;
+}
+
+/* CALENDÁRIO FINANCEIRO MENSAL */
+.dash-cal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.dash-cal-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dash-cal-month-label {
+  min-width: 150px;
+  text-align: center;
+  font-family: var(--font-heading);
+  font-size: 0.96rem;
+  color: var(--text-main);
+  text-transform: capitalize;
+}
+
+.dash-cal-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 8px;
+  margin-bottom: 8px;
+  text-align: center;
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+.dash-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 8px;
+}
+
+.dash-cal-cell {
+  min-height: 76px;
+  background: var(--bg-surface-subtle);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  text-align: left;
+  cursor: pointer;
+  color: var(--text-main);
+  transition: border-color 0.16s ease, transform 0.16s ease, background 0.16s ease;
+}
+
+.dash-cal-cell:hover {
+  border-color: var(--color-accent-border);
+  transform: translateY(-1px);
+}
+
+.dash-cal-cell.is-empty {
+  background: transparent;
+  border-style: dashed;
+  border-color: var(--border-light);
+  opacity: 0.35;
+  cursor: default;
+  pointer-events: none;
+}
+
+.dash-cal-cell.heat-1 {
+  background: var(--color-primary-soft);
+  border-color: var(--border-light);
+}
+
+.dash-cal-cell.heat-2 {
+  background: var(--color-primary-soft);
+  border-color: var(--color-primary-border);
+}
+
+.dash-cal-cell.heat-3 {
+  background: var(--color-success-soft);
+  border-color: var(--color-success-border);
+}
+
+.dash-cal-cell.is-today {
+  border-color: var(--color-accent);
+}
+
+.dash-cal-cell.is-selected {
+  outline: 2px solid var(--color-accent);
+  box-shadow: var(--shadow-glow-sm);
+}
+
+.dash-cal-cell-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  width: 100%;
+}
+
+.dash-cal-day-num {
+  font-family: var(--font-heading);
+  font-size: 0.84rem;
+  font-weight: 800;
+}
+
+.dash-cal-recompra-dot {
+  font-size: 0.66rem;
+  font-weight: 800;
+  color: var(--color-accent);
+}
+
+.dash-cal-cell-metrics {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.dash-cal-cell-count {
+  font-size: 0.69rem;
+  color: var(--text-muted);
+}
+
+.dash-cal-cell-total {
+  font-family: var(--font-heading);
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--color-success-light);
+}
+
+.dash-day-detail {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-light);
+}
+
+.dash-day-detail-head {
+  margin-bottom: 12px;
+}
+
+.dash-day-detail-head h3 {
+  font-family: var(--font-heading);
+  font-size: 1.02rem;
+  margin-bottom: 4px;
+}
+
+.dash-day-detail-summary {
+  font-size: 0.84rem;
+  color: var(--text-muted);
+}
+
+.dash-day-order-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: var(--bg-surface-subtle);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  padding: 10px 14px;
+}
+
+/* RELATÓRIOS AVANÇADOS (PRO / ENTERPRISE) */
+.dash-advanced-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
+}
+
+.dash-advanced-grid h2 {
+  font-size: 1.02rem;
+  margin-bottom: 12px;
+}
+
+.dash-rank-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dash-rank-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--bg-surface-subtle);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  font-size: 0.84rem;
+}
+
+.dash-rank-pos {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--color-accent-soft);
+  border: 1px solid var(--color-accent-border);
+  color: var(--color-accent);
+  font-family: var(--font-heading);
+  font-size: 0.74rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.dash-stock-alert-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--color-danger-soft);
+  border: 1px solid var(--color-danger-border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  font-size: 0.83rem;
+}
+
+.dash-stock-alert-item.is-low {
+  background: var(--color-warning-soft);
+  border-color: var(--color-warning-border);
+}
+
+@media (max-width: 980px) {
+  .dash-grid-2,
+  .dash-advanced-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .dash-quick-strip {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 680px) {
+  .dash-cal-weekdays,
+  .dash-cal-grid {
+    gap: 4px;
+  }
+
+  .dash-cal-cell {
+    min-height: 58px;
+    padding: 5px;
+  }
+
+  .dash-cal-cell-count {
+    display: none;
+  }
+
+  .dash-cal-cell-total {
+    font-size: 0.66rem;
+  }
+}

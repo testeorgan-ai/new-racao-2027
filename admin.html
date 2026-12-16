@@ -160,6 +160,7 @@
       <!-- ABAS DE NAVEGAÇÃO -->
       <div class="admin-tabs">
         <button type="button" class="admin-tab-btn active" data-tab="produtos">📦 Produtos &amp; Pesos</button>
+        <button type="button" id="btnTabDashboard" class="admin-tab-btn" data-tab="dashboard">📊 Dashboard</button>
         <button type="button" class="admin-tab-btn" data-tab="categorias">🏷️ Categorias</button>
         <button type="button" class="admin-tab-btn" data-tab="pedidos">
           🧾 Pedidos <span id="adminOrdersAlertBadge" class="admin-alert-badge hidden">0</span>
@@ -169,6 +170,130 @@
         <button type="button" class="admin-tab-btn" data-tab="lojaConfig">⚙️ Minha Loja &amp; Mercado Pago</button>
         <button type="button" class="admin-tab-btn" data-tab="assinatura">💳 Meu Plano &amp; Assinatura</button>
       </div>
+
+      <!-- ABA DASHBOARD FINANCEIRO & CALENDÁRIO -->
+      <section id="tabDashboard" class="admin-tab-content hidden">
+        <div class="admin-panel" style="margin-bottom:20px;">
+          <div class="dash-toolbar">
+            <div>
+              <h2>Dashboard Financeiro</h2>
+              <p class="results-subtitle" style="margin:0;">
+                Acompanhe faturamento diário, semanal, mensal e fechamento de caixa (pedidos cancelados não entram na soma).
+              </p>
+            </div>
+            <div class="dash-actions">
+              <button type="button" id="btnRefreshDashboard" class="btn btn-outline btn-sm">↻ Atualizar</button>
+              <button type="button" id="btnDashExportCsv" class="btn btn-primary btn-sm hidden">📥 Exportar CSV</button>
+            </div>
+          </div>
+
+          <div class="dash-filters-row">
+            <div id="dashPeriodGroup" class="dash-period-group" role="tablist" aria-label="Período do Dashboard">
+              <button type="button" class="dash-period-btn" data-dash-period="hoje">Hoje</button>
+              <button type="button" class="dash-period-btn" data-dash-period="semana">7 dias</button>
+              <button type="button" class="dash-period-btn is-active" data-dash-period="mes">Mês Atual</button>
+              <button type="button" class="dash-period-btn" data-dash-period="mes_anterior">Mês Anterior</button>
+              <button type="button" class="dash-period-btn" data-dash-period="personalizado">Personalizado</button>
+            </div>
+
+            <div id="dashCustomDatesWrap" class="dash-custom-dates hidden">
+              <label for="dashDateStart">De:</label>
+              <input type="date" id="dashDateStart" />
+              <label for="dashDateEnd">Até:</label>
+              <input type="date" id="dashDateEnd" />
+              <button type="button" id="btnApplyDashCustom" class="btn btn-primary btn-sm">Aplicar</button>
+            </div>
+          </div>
+
+          <div id="dashQuickStrip" class="dash-quick-strip"></div>
+          <div id="dashKpisGrid" class="dash-kpis-grid"></div>
+        </div>
+
+        <div class="dash-grid-2" style="margin-bottom:20px;">
+          <div class="admin-panel">
+            <div class="panel-header-row">
+              <div>
+                <h2>Evolução do Faturamento</h2>
+                <p id="dashChartSubtitle" class="results-subtitle" style="margin:0;">Carregando período...</p>
+              </div>
+            </div>
+            <div id="dashRevenueChart" class="dash-chart-wrap"></div>
+          </div>
+
+          <div class="admin-panel">
+            <div class="panel-header-row">
+              <div>
+                <h2>Fechamento de Caixa &amp; Entregas</h2>
+                <p class="results-subtitle" style="margin:0;">Distribuição por forma de pagamento e modalidade.</p>
+              </div>
+            </div>
+            <div id="dashCashBreakdown" class="dash-breakdown-list"></div>
+          </div>
+        </div>
+
+        <!-- CALENDÁRIO FINANCEIRO MENSAL -->
+        <div class="admin-panel" style="margin-bottom:20px;">
+          <div class="dash-cal-header">
+            <div>
+              <h2>Calendário Financeiro</h2>
+              <p class="results-subtitle" style="margin:0;">
+                Clique em qualquer dia para abrir o extrato detalhado e o fechamento daquele dia.
+              </p>
+            </div>
+            <div class="dash-cal-nav">
+              <button type="button" id="btnCalPrevMonth" class="btn btn-outline btn-sm" aria-label="Mês anterior">◀</button>
+              <strong id="dashCalMonthLabel" class="dash-cal-month-label">-</strong>
+              <button type="button" id="btnCalNextMonth" class="btn btn-outline btn-sm" aria-label="Próximo mês">▶</button>
+              <button type="button" id="btnCalTodayMonth" class="btn btn-ghost btn-sm">Mês Atual</button>
+            </div>
+          </div>
+
+          <div class="dash-cal-weekdays" aria-hidden="true">
+            <span>Dom</span>
+            <span>Seg</span>
+            <span>Ter</span>
+            <span>Qua</span>
+            <span>Qui</span>
+            <span>Sex</span>
+            <span>Sáb</span>
+          </div>
+          <div id="dashCalendarGrid" class="dash-cal-grid"></div>
+
+          <div id="dashDayDetailBox" class="dash-day-detail">
+            <div class="dash-day-detail-head">
+              <div>
+                <h3 id="dashDayDetailTitle">Extrato do Dia</h3>
+                <div id="dashDayDetailSummary" class="dash-day-detail-summary"></div>
+              </div>
+            </div>
+            <div id="dashDayDetailOrders" class="admin-list"></div>
+          </div>
+        </div>
+
+        <!-- RELATÓRIOS AVANÇADOS (PRO E ENTERPRISE) -->
+        <div id="dashAdvancedLockedBox" class="plan-lock-panel hidden">
+          <h3>🔒 Relatórios Avançados disponíveis a partir do Plano Pro</h3>
+          <p style="font-size:0.88rem;margin-bottom:12px;">
+            Desbloqueie ranking de Top 5 Produtos/Pesos mais vendidos, Top 5 Bairros, alerta automático de estoque baixo e exportação de relatório em CSV (Excel).
+          </p>
+          <button type="button" class="btn btn-primary btn-sm" data-jump-plans="1">Fazer Upgrade para Pro →</button>
+        </div>
+
+        <div id="dashAdvancedWrap" class="dash-advanced-grid">
+          <div class="admin-panel">
+            <h2>🏆 Top 5 Produtos / Pesos</h2>
+            <div id="dashTopProducts" class="dash-rank-list"></div>
+          </div>
+          <div class="admin-panel">
+            <h2>📍 Top 5 Bairros</h2>
+            <div id="dashTopBairros" class="dash-rank-list"></div>
+          </div>
+          <div class="admin-panel">
+            <h2>⚠️ Alerta de Estoque Baixo (≤ 5 un.)</h2>
+            <div id="dashLowStockList" class="dash-rank-list"></div>
+          </div>
+        </div>
+      </section>
 
       <!-- ABA 1: PRODUTOS -->
       <section id="tabProdutos" class="admin-tab-content">

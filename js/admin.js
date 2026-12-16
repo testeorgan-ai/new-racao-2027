@@ -42,6 +42,14 @@
   let orderSoundEnabled = true;
   let saasSupportPhoneRaw = "";
   let selectedBillingPeriod = "anual";
+  let dashboardOrders = [];
+  let dashPeriod = "mes";
+  let dashCustomStart = "";
+  let dashCustomEnd = "";
+  let dashCalYear = 0;
+  let dashCalMonth = 0;
+  let dashSelectedDay = "";
+  let activeAdminTab = "produtos";
 
   const dom = {};
 
@@ -84,6 +92,34 @@
       "storePublicUrlPreview",
       "btnCopyStoreUrl",
       "tabAssinatura",
+      "btnTabDashboard",
+      "tabDashboard",
+      "btnRefreshDashboard",
+      "btnDashExportCsv",
+      "dashPeriodGroup",
+      "dashCustomDatesWrap",
+      "dashDateStart",
+      "dashDateEnd",
+      "btnApplyDashCustom",
+      "dashQuickStrip",
+      "dashKpisGrid",
+      "dashChartSubtitle",
+      "dashRevenueChart",
+      "dashCashBreakdown",
+      "btnCalPrevMonth",
+      "dashCalMonthLabel",
+      "btnCalNextMonth",
+      "btnCalTodayMonth",
+      "dashCalendarGrid",
+      "dashDayDetailBox",
+      "dashDayDetailTitle",
+      "dashDayDetailSummary",
+      "dashDayDetailOrders",
+      "dashAdvancedLockedBox",
+      "dashAdvancedWrap",
+      "dashTopProducts",
+      "dashTopBairros",
+      "dashLowStockList",
       "adminBillingToggle",
       "currentPlanSummaryCard",
       "plansGridContainer",
@@ -341,10 +377,31 @@
     populateLojaSettingsForm();
     resetProductForm();
 
+    const todayIso = getTodaySaoPauloIsoClient();
+    const [curY, curM] = todayIso.split("-").map(Number);
+    dashCalYear = curY;
+    dashCalMonth = curM;
+    dashSelectedDay = todayIso;
+    dashCustomStart = `${todayIso.slice(0, 7)}-01`;
+    dashCustomEnd = todayIso;
+    if (dom.dashDateStart) dom.dashDateStart.value = dashCustomStart;
+    if (dom.dashDateEnd) dom.dashDateEnd.value = dashCustomEnd;
+
     knownOrderIds.clear();
     ordersInitialLoaded = false;
     await Promise.all([loadCategories(), loadProducts(), loadOrders(), loadSubscriptionData()]);
-    await loadCoupons();
+    await Promise.all([loadCoupons(), loadDashboardOrders({ silent: true })]);
+
+    let hasMpReturn = false;
+    try {
+      const sp = new URLSearchParams(window.location.search);
+      hasMpReturn = Boolean(sp.get("assinatura") && sp.get("fatura"));
+    } catch (_) {}
+
+    if (!pendingOnboardingRedirect && !hasMpReturn) {
+      switchAdminTab(hasProOrEnterprisePlan() ? "dashboard" : "produtos");
+    }
+
     startOrdersAutoPolling();
   }
 
@@ -966,6 +1023,9 @@
     updateOrderAlertSignal();
     renderOrdersList();
     renderRecompraRadar();
+    if (newlyArrived.length > 0) {
+      loadDashboardOrders({ silent: true });
+    }
   }
 
   function renderOrdersList() {
@@ -1270,6 +1330,79 @@
 
     dom.btnGoToPlansTab?.addEventListener("click", () => switchAdminTab("assinatura"));
 
+    // Dashboard Financeiro & Calendário
+    dom.dashPeriodGroup?.addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-dash-period]");
+      if (!btn) return;
+      const period = btn.getAttribute("data-dash-period");
+      if (!period) return;
+      dashPeriod = period;
+      dom.dashPeriodGroup.querySelectorAll("[data-dash-period]").forEach((b) => {
+        b.classList.toggle("is-active", b.getAttribute("data-dash-period") === dashPeriod);
+      });
+      dom.dashCustomDatesWrap?.classList.toggle("hidden", dashPeriod !== "personalizado");
+      if (dashPeriod !== "personalizado") {
+        await loadDashboardOrders({ silent: true });
+      }
+    });
+
+    dom.btnApplyDashCustom?.addEventListener("click", async () => {
+      const startVal = String(dom.dashDateStart?.value || "").trim();
+      const endVal = String(dom.dashDateEnd?.value || "").trim();
+      if (!startVal || !endVal) {
+        showToast("Datas obrigatórias", "Selecione a data inicial e a data final.", "warning");
+        return;
+      }
+      if (startVal > endVal) {
+        showToast("Período inválido", "A data inicial não pode ser maior que a final.", "warning");
+        return;
+      }
+      dashCustomStart = startVal;
+      dashCustomEnd = endVal;
+      await loadDashboardOrders();
+    });
+
+    dom.btnRefreshDashboard?.addEventListener("click", () => loadDashboardOrders({ silent: false }));
+    dom.btnDashExportCsv?.addEventListener("click", exportDashboardCsv);
+
+    dom.btnCalPrevMonth?.addEventListener("click", async () => {
+      dashCalMonth -= 1;
+      if (dashCalMonth < 1) {
+        dashCalMonth = 12;
+        dashCalYear -= 1;
+      }
+      dashSelectedDay = `${dashCalYear}-${String(dashCalMonth).padStart(2, "0")}-01`;
+      await loadDashboardOrders({ silent: true });
+    });
+
+    dom.btnCalNextMonth?.addEventListener("click", async () => {
+      dashCalMonth += 1;
+      if (dashCalMonth > 12) {
+        dashCalMonth = 1;
+        dashCalYear += 1;
+      }
+      dashSelectedDay = `${dashCalYear}-${String(dashCalMonth).padStart(2, "0")}-01`;
+      await loadDashboardOrders({ silent: true });
+    });
+
+    dom.btnCalTodayMonth?.addEventListener("click", async () => {
+      const todayIso = getTodaySaoPauloIsoClient();
+      const [curY, curM] = todayIso.split("-").map(Number);
+      dashCalYear = curY;
+      dashCalMonth = curM;
+      dashSelectedDay = todayIso;
+      await loadDashboardOrders({ silent: true });
+    });
+
+    dom.dashCalendarGrid?.addEventListener("click", (e) => {
+      const cell = e.target.closest("[data-cal-day]");
+      if (!cell) return;
+      const dayIso = cell.getAttribute("data-cal-day");
+      if (!dayIso) return;
+      dashSelectedDay = dayIso;
+      renderDashboardCalendar();
+    });
+
     dom.adminBillingToggle?.addEventListener("click", (e) => {
       const btn = e.target.closest("[data-admin-billing]");
       if (!btn) return;
@@ -1417,6 +1550,7 @@
       } else {
         showToast("Status atualizado!", formatOrderStatusLabel(nextStatus), "success");
         await loadOrders();
+        await loadDashboardOrders({ silent: true });
       }
     });
 
@@ -1472,9 +1606,11 @@
   // --------------------------------------------------------------------------
 
   function switchAdminTab(target) {
+    activeAdminTab = target;
     document.querySelectorAll(".admin-tab-btn").forEach((b) => {
       b.classList.toggle("active", b.getAttribute("data-tab") === target);
     });
+    document.getElementById("tabDashboard")?.classList.toggle("hidden", target !== "dashboard");
     document.getElementById("tabProdutos")?.classList.toggle("hidden", target !== "produtos");
     document.getElementById("tabCategorias")?.classList.toggle("hidden", target !== "categorias");
     document.getElementById("tabPedidos")?.classList.toggle("hidden", target !== "pedidos");
@@ -1482,6 +1618,14 @@
     document.getElementById("tabRecompra")?.classList.toggle("hidden", target !== "recompra");
     document.getElementById("tabLojaConfig")?.classList.toggle("hidden", target !== "lojaConfig");
     document.getElementById("tabAssinatura")?.classList.toggle("hidden", target !== "assinatura");
+    if (target === "dashboard") {
+      renderDashboard();
+    }
+  }
+
+  function hasProOrEnterprisePlan() {
+    const code = String(currentLoja?.plano || "basico").trim().toLowerCase();
+    return code === "pro" || code === "enterprise";
   }
 
   function getTodaySaoPauloIsoClient() {
@@ -1569,6 +1713,13 @@
 
     const canCoupons = !activePlan || activePlan.permite_cupons === true;
     const canRecompra = !activePlan || activePlan.permite_recompra_notif === true;
+    const canAdvDash = hasProOrEnterprisePlan();
+
+    dom.btnTabDashboard?.classList.toggle("is-first-tab", canAdvDash);
+    dom.dashAdvancedLockedBox?.classList.toggle("hidden", canAdvDash);
+    dom.dashAdvancedWrap?.classList.toggle("hidden", !canAdvDash);
+    dom.btnDashExportCsv?.classList.toggle("hidden", !canAdvDash);
+
     if (dom.couponsLockedBox) dom.couponsLockedBox.classList.toggle("hidden", canCoupons);
     if (dom.couponsContentWrap) dom.couponsContentWrap.classList.toggle("hidden", !canCoupons);
     if (dom.recompraLockedBox) dom.recompraLockedBox.classList.toggle("hidden", canRecompra);
@@ -1576,6 +1727,842 @@
 
     updateSupportButtonForPlan();
     renderRecompraRadar();
+    renderDashboard();
+  }
+
+  // --------------------------------------------------------------------------
+  // DASHBOARD FINANCEIRO, CALENDÁRIO INTERATIVO E RELATÓRIOS (PRO/ENTERPRISE)
+  // --------------------------------------------------------------------------
+
+  function getSaoPauloDateParts(dateInput = new Date()) {
+    const dt = dateInput instanceof Date ? dateInput : new Date(dateInput);
+    if (Number.isNaN(dt.getTime())) {
+      const today = getTodaySaoPauloIsoClient();
+      return { iso: today, hour: 0, timeStr: "00:00" };
+    }
+    try {
+      const parts = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "America/Sao_Paulo",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: "h23"
+      }).formatToParts(dt);
+      const map = {};
+      for (const p of parts) map[p.type] = p.value;
+      const hr = Number(map.hour || 0) % 24;
+      const min = String(map.minute || "00").padStart(2, "0");
+      return {
+        iso: `${map.year}-${map.month}-${map.day}`,
+        hour: hr,
+        timeStr: `${String(hr).padStart(2, "0")}:${min}`
+      };
+    } catch (_) {
+      const iso = dt.toISOString();
+      return { iso: iso.slice(0, 10), hour: dt.getHours(), timeStr: iso.slice(11, 16) };
+    }
+  }
+
+  function shiftIsoDate(isoStr, deltaDays) {
+    const [y, m, d] = String(isoStr || getTodaySaoPauloIsoClient()).split("-").map(Number);
+    const utc = new Date(Date.UTC(y || 2026, (m || 1) - 1, (d || 1) + Number(deltaDays || 0)));
+    return utc.toISOString().slice(0, 10);
+  }
+
+  function getMonthBounds(year, month1to12) {
+    const startUtc = new Date(Date.UTC(year, month1to12 - 1, 1));
+    const endUtc = new Date(Date.UTC(year, month1to12, 0));
+    return {
+      start: startUtc.toISOString().slice(0, 10),
+      end: endUtc.toISOString().slice(0, 10),
+      daysInMonth: endUtc.getUTCDate(),
+      firstWeekday: startUtc.getUTCDay()
+    };
+  }
+
+  function diffDaysInclusive(startIso, endIso) {
+    const [sy, sm, sd] = String(startIso).split("-").map(Number);
+    const [ey, em, ed] = String(endIso).split("-").map(Number);
+    const a = Date.UTC(sy, (sm || 1) - 1, sd || 1);
+    const b = Date.UTC(ey, (em || 1) - 1, ed || 1);
+    return Math.max(1, Math.round((b - a) / 86400000) + 1);
+  }
+
+  function formatShortBrDate(isoStr) {
+    const [y, m, d] = String(isoStr || "").split("-");
+    if (!y || !m || !d) return isoStr || "";
+    return `${d}/${m}`;
+  }
+
+  function formatFullBrDate(isoStr) {
+    const [y, m, d] = String(isoStr || "").split("-");
+    if (!y || !m || !d) return isoStr || "";
+    return `${d}/${m}/${y}`;
+  }
+
+  function formatCompactBRL(value) {
+    const num = Number(value || 0);
+    if (num >= 1000) {
+      return `R$ ${(num / 1000).toFixed(1).replace(".", ",")}k`;
+    }
+    return formatBRL(num);
+  }
+
+  function getDashboardDateRange() {
+    const today = getTodaySaoPauloIsoClient();
+    const [ty, tm, td] = today.split("-").map(Number);
+
+    if (dashPeriod === "hoje") {
+      const yesterday = shiftIsoDate(today, -1);
+      return {
+        start: today,
+        end: today,
+        prevStart: yesterday,
+        prevEnd: yesterday,
+        label: `Hoje (${formatFullBrDate(today)})`,
+        compareLabel: "vs ontem"
+      };
+    }
+
+    if (dashPeriod === "semana") {
+      return {
+        start: shiftIsoDate(today, -6),
+        end: today,
+        prevStart: shiftIsoDate(today, -13),
+        prevEnd: shiftIsoDate(today, -7),
+        label: "Últimos 7 dias",
+        compareLabel: "vs 7 dias ant."
+      };
+    }
+
+    if (dashPeriod === "mes_anterior") {
+      const prevM = tm === 1 ? 12 : tm - 1;
+      const prevY = tm === 1 ? ty - 1 : ty;
+      const curBounds = getMonthBounds(prevY, prevM);
+
+      const twoAgoM = prevM === 1 ? 12 : prevM - 1;
+      const twoAgoY = prevM === 1 ? prevY - 1 : prevY;
+      const twoAgoBounds = getMonthBounds(twoAgoY, twoAgoM);
+
+      return {
+        start: curBounds.start,
+        end: curBounds.end,
+        prevStart: twoAgoBounds.start,
+        prevEnd: twoAgoBounds.end,
+        label: `Mês Anterior (${String(prevM).padStart(2, "0")}/${prevY})`,
+        compareLabel: "vs mês anterior"
+      };
+    }
+
+    if (dashPeriod === "personalizado" && dashCustomStart && dashCustomEnd && dashCustomStart <= dashCustomEnd) {
+      const span = diffDaysInclusive(dashCustomStart, dashCustomEnd);
+      const prevEnd = shiftIsoDate(dashCustomStart, -1);
+      const prevStart = shiftIsoDate(dashCustomStart, -span);
+      return {
+        start: dashCustomStart,
+        end: dashCustomEnd,
+        prevStart,
+        prevEnd,
+        label: `${formatFullBrDate(dashCustomStart)} a ${formatFullBrDate(dashCustomEnd)}`,
+        compareLabel: "vs período ant."
+      };
+    }
+
+    // Padrão: Mês Atual
+    const curStart = `${ty}-${String(tm).padStart(2, "0")}-01`;
+    const prevM = tm === 1 ? 12 : tm - 1;
+    const prevY = tm === 1 ? ty - 1 : ty;
+    const prevBounds = getMonthBounds(prevY, prevM);
+    const prevEndDay = Math.min(prevBounds.daysInMonth, td || 1);
+    const prevEnd = `${prevY}-${String(prevM).padStart(2, "0")}-${String(prevEndDay).padStart(2, "0")}`;
+
+    return {
+      start: curStart,
+      end: today,
+      prevStart: prevBounds.start,
+      prevEnd,
+      label: `Mês Atual (${String(tm).padStart(2, "0")}/${ty})`,
+      compareLabel: "vs mês ant."
+    };
+  }
+
+  async function loadDashboardOrders({ silent = false } = {}) {
+    const client = window.supabaseClient;
+    if (!client || !currentLoja) return;
+
+    const today = getTodaySaoPauloIsoClient();
+    const curMonthStart = `${today.slice(0, 7)}-01`;
+    const weekStart = shiftIsoDate(today, -6);
+    const range = getDashboardDateRange();
+    const calBounds = getMonthBounds(
+      dashCalYear || Number(today.slice(0, 4)),
+      dashCalMonth || Number(today.slice(5, 7))
+    );
+
+    const candidatesMin = [curMonthStart, weekStart, range.start, range.prevStart, calBounds.start].filter(Boolean);
+    const candidatesMax = [today, range.end, range.prevEnd, calBounds.end].filter(Boolean);
+    const minDate = candidatesMin.sort()[0];
+    const maxDate = candidatesMax.sort().reverse()[0];
+
+    const startUtc = `${shiftIsoDate(minDate, -1)}T00:00:00Z`;
+    const endUtc = `${shiftIsoDate(maxDate, 1)}T23:59:59Z`;
+
+    if (!silent && dom.btnRefreshDashboard) {
+      dom.btnRefreshDashboard.disabled = true;
+    }
+
+    try {
+      const { data, error } = await client
+        .from("pedidos")
+        .select(
+          "id,protocolo,cliente_nome,cliente_whatsapp,tipo_entrega,endereco_entrega,taxa_entrega,cupom_codigo,desconto,subtotal,total,forma_pagamento,status,itens_resumo,proxima_recompra_em,created_at"
+        )
+        .eq("loja_id", currentLoja.id)
+        .gte("created_at", startUtc)
+        .lte("created_at", endUtc)
+        .order("created_at", { ascending: false })
+        .limit(2000);
+
+      if (error) {
+        if (!silent) showToast("Erro ao carregar dashboard", error.message, "error");
+        return;
+      }
+
+      dashboardOrders = (Array.isArray(data) ? data : []).map((ord) => {
+        const sp = getSaoPauloDateParts(ord.created_at);
+        return {
+          ...ord,
+          _spDate: sp.iso,
+          _spHour: sp.hour,
+          _spTime: sp.timeStr
+        };
+      });
+
+      renderDashboard();
+    } finally {
+      if (dom.btnRefreshDashboard) {
+        dom.btnRefreshDashboard.disabled = false;
+      }
+    }
+  }
+
+  function sumValidOrdersMetrics(list) {
+    let revenue = 0;
+    let deliveryFees = 0;
+    let discounts = 0;
+    let validCount = 0;
+    let cancelledCount = 0;
+
+    for (const o of list) {
+      if (o.status === "cancelado") {
+        cancelledCount += 1;
+        continue;
+      }
+      validCount += 1;
+      revenue += Number(o.total || 0);
+      if (o.tipo_entrega !== "retirada") {
+        deliveryFees += Number(o.taxa_entrega || 0);
+      }
+      discounts += Number(o.desconto || 0);
+    }
+
+    return {
+      revenue,
+      deliveryFees,
+      discounts,
+      validCount,
+      cancelledCount,
+      ticketMedio: validCount > 0 ? revenue / validCount : 0
+    };
+  }
+
+  function renderDashboard() {
+    if (!currentLoja || !dom.tabDashboard) return;
+
+    const today = getTodaySaoPauloIsoClient();
+    const weekStart = shiftIsoDate(today, -6);
+    const curMonthStart = `${today.slice(0, 7)}-01`;
+
+    // 1. Faixa Rápida Fixa (Hoje / Últimos 7 dias / Mês Atual)
+    if (dom.dashQuickStrip) {
+      const mHoje = sumValidOrdersMetrics(dashboardOrders.filter((o) => o._spDate === today));
+      const mSemana = sumValidOrdersMetrics(
+        dashboardOrders.filter((o) => o._spDate >= weekStart && o._spDate <= today)
+      );
+      const mMes = sumValidOrdersMetrics(
+        dashboardOrders.filter((o) => o._spDate >= curMonthStart && o._spDate <= today)
+      );
+
+      dom.dashQuickStrip.innerHTML = [
+        { title: "Faturamento Hoje", data: mHoje },
+        { title: "Últimos 7 dias", data: mSemana },
+        { title: "Mês Atual", data: mMes }
+      ]
+        .map(
+          (box) => `
+          <div class="dash-quick-card">
+            <div>
+              <span>${escapeHTML(box.title)}</span>
+              <strong>${formatBRL(box.data.revenue)}</strong>
+            </div>
+            <small>${box.data.validCount} pedido(s)</small>
+          </div>`
+        )
+        .join("");
+    }
+
+    // 2. KPIs do Período Selecionado
+    const range = getDashboardDateRange();
+    const periodAll = dashboardOrders.filter((o) => o._spDate >= range.start && o._spDate <= range.end);
+    const periodValid = periodAll.filter((o) => o.status !== "cancelado");
+    const prevValid = dashboardOrders.filter(
+      (o) => o._spDate >= range.prevStart && o._spDate <= range.prevEnd && o.status !== "cancelado"
+    );
+
+    const curMetrics = sumValidOrdersMetrics(periodAll);
+    const prevMetrics = sumValidOrdersMetrics(prevValid);
+
+    let deltaHtml = `<span class="dash-kpi-delta is-flat">Sem base anterior</span>`;
+    if (prevMetrics.revenue > 0) {
+      const pct = ((curMetrics.revenue - prevMetrics.revenue) / prevMetrics.revenue) * 100;
+      const cls = pct > 0.5 ? "is-up" : pct < -0.5 ? "is-down" : "is-flat";
+      const sign = pct > 0 ? "+" : "";
+      deltaHtml = `<span class="dash-kpi-delta ${cls}">${sign}${pct.toFixed(1)}% ${escapeHTML(range.compareLabel)}</span>`;
+    } else if (curMetrics.revenue > 0) {
+      deltaHtml = `<span class="dash-kpi-delta is-up">Novo movimento</span>`;
+    }
+
+    if (dom.dashKpisGrid) {
+      dom.dashKpisGrid.innerHTML = `
+        <div class="dash-kpi-card is-highlight">
+          <div class="dash-kpi-label">Faturamento Bruto</div>
+          <div class="dash-kpi-value">${formatBRL(curMetrics.revenue)}</div>
+          <div class="dash-kpi-sub">${deltaHtml}</div>
+        </div>
+        <div class="dash-kpi-card">
+          <div class="dash-kpi-label">Pedidos Válidos</div>
+          <div class="dash-kpi-value">${curMetrics.validCount}</div>
+          <div class="dash-kpi-sub">${curMetrics.cancelledCount > 0 ? `${curMetrics.cancelledCount} cancelado(s) fora da soma` : escapeHTML(range.label)}</div>
+        </div>
+        <div class="dash-kpi-card">
+          <div class="dash-kpi-label">Ticket Médio</div>
+          <div class="dash-kpi-value">${formatBRL(curMetrics.ticketMedio)}</div>
+          <div class="dash-kpi-sub">Média por pedido</div>
+        </div>
+        <div class="dash-kpi-card">
+          <div class="dash-kpi-label">Taxas de Entrega</div>
+          <div class="dash-kpi-value">${formatBRL(curMetrics.deliveryFees)}</div>
+          <div class="dash-kpi-sub">Repasse motoboy</div>
+        </div>
+        <div class="dash-kpi-card">
+          <div class="dash-kpi-label">Descontos (Cupons)</div>
+          <div class="dash-kpi-value">${formatBRL(curMetrics.discounts)}</div>
+          <div class="dash-kpi-sub">Concedido no período</div>
+        </div>`;
+    }
+
+    // 3. Gráfico de Evolução + Fechamento de Caixa
+    renderDashboardChart(range, periodValid);
+    renderDashboardBreakdown(periodValid);
+
+    // 4. Calendário Financeiro Mensal
+    renderDashboardCalendar();
+
+    // 5. Relatórios Avançados (Pro & Enterprise)
+    if (hasProOrEnterprisePlan()) {
+      renderDashboardAdvancedReports(periodValid);
+    }
+  }
+
+  function renderDashboardChart(range, validOrders) {
+    if (!dom.dashRevenueChart) return;
+    if (dom.dashChartSubtitle) dom.dashChartSubtitle.textContent = range.label;
+
+    const buckets = [];
+    if (range.start === range.end) {
+      // Dia único: faixas de 2h para caber sem espremer no celular
+      for (let h = 0; h < 24; h += 2) {
+        const endH = h + 1;
+        buckets.push({
+          key: `${h}-${endH}`,
+          label: `${String(h).padStart(2, "0")}h`,
+          titlePrefix: `${String(h).padStart(2, "0")}h–${String(endH).padStart(2, "0")}h59`,
+          total: 0,
+          count: 0
+        });
+      }
+      for (const o of validOrders) {
+        const idx = Math.min(11, Math.max(0, Math.floor((o._spHour || 0) / 2)));
+        buckets[idx].total += Number(o.total || 0);
+        buckets[idx].count += 1;
+      }
+    } else {
+      const totalDays = diffDaysInclusive(range.start, range.end);
+      const mapByDay = new Map();
+      for (const o of validOrders) {
+        const cur = mapByDay.get(o._spDate) || { total: 0, count: 0 };
+        cur.total += Number(o.total || 0);
+        cur.count += 1;
+        mapByDay.set(o._spDate, cur);
+      }
+
+      if (totalDays <= 31) {
+        for (let i = 0; i < totalDays; i += 1) {
+          const dIso = shiftIsoDate(range.start, i);
+          const stat = mapByDay.get(dIso) || { total: 0, count: 0 };
+          buckets.push({
+            key: dIso,
+            label: totalDays <= 10 ? formatShortBrDate(dIso) : dIso.slice(8, 10),
+            titlePrefix: formatFullBrDate(dIso),
+            total: stat.total,
+            count: stat.count
+          });
+        }
+      } else {
+        // Períodos longos: agrupa em blocos semanais
+        const step = Math.ceil(totalDays / 16);
+        for (let i = 0; i < totalDays; i += step) {
+          const bStart = shiftIsoDate(range.start, i);
+          const bEnd = shiftIsoDate(range.start, Math.min(totalDays - 1, i + step - 1));
+          let total = 0;
+          let count = 0;
+          for (const [dIso, stat] of mapByDay.entries()) {
+            if (dIso >= bStart && dIso <= bEnd) {
+              total += stat.total;
+              count += stat.count;
+            }
+          }
+          buckets.push({
+            key: bStart,
+            label: formatShortBrDate(bStart),
+            titlePrefix: `${formatShortBrDate(bStart)}–${formatShortBrDate(bEnd)}`,
+            total,
+            count
+          });
+        }
+      }
+    }
+
+    const maxTotal = Math.max(1, ...buckets.map((b) => b.total));
+    const hasAnySale = buckets.some((b) => b.total > 0);
+    if (!hasAnySale) {
+      dom.dashRevenueChart.innerHTML = `<p class="results-subtitle" style="margin:auto 0;text-align:center;">Nenhuma venda registrada neste período.</p>`;
+      return;
+    }
+
+    dom.dashRevenueChart.innerHTML = `
+      <div class="dash-bars-container">
+        ${buckets
+          .map((b) => {
+            const pct = b.total > 0 ? Math.max(6, Math.round((b.total / maxTotal) * 100)) : 0;
+            const tooltip = `${b.titlePrefix}: ${formatBRL(b.total)} (${b.count} pedido(s))`;
+            return `
+              <div class="dash-bar-col" title="${escapeHTML(tooltip)}">
+                <span class="dash-bar-value">${b.total > 0 ? escapeHTML(formatCompactBRL(b.total)) : ""}</span>
+                <div class="dash-bar-track">
+                  <div class="dash-bar-fill ${b.total === 0 ? "is-zero" : ""}" style="height:${pct}%;"></div>
+                </div>
+                <span class="dash-bar-label">${escapeHTML(b.label)}</span>
+              </div>`;
+          })
+          .join("")}
+      </div>`;
+  }
+
+  function renderDashboardBreakdown(validOrders) {
+    if (!dom.dashCashBreakdown) return;
+
+    if (validOrders.length === 0) {
+      dom.dashCashBreakdown.innerHTML = `<p class="results-subtitle">Sem pedidos válidos neste período.</p>`;
+      return;
+    }
+
+    const totalRevenue = Math.max(
+      0.01,
+      validOrders.reduce((s, o) => s + Number(o.total || 0), 0)
+    );
+
+    const payGroups = [
+      { key: "mp_online", label: "Mercado Pago Online (Pix / Cartão)", total: 0, count: 0 },
+      { key: "cartao_entrega", label: "Cartão na Entrega (Maquininha)", total: 0, count: 0 },
+      { key: "dinheiro_entrega", label: "Dinheiro na Entrega", total: 0, count: 0 }
+    ];
+
+    let motoboyCount = 0;
+    let motoboyFees = 0;
+    let pickupCount = 0;
+
+    for (const o of validOrders) {
+      const grp = payGroups.find((g) => g.key === o.forma_pagamento) || payGroups[0];
+      grp.total += Number(o.total || 0);
+      grp.count += 1;
+
+      if (o.tipo_entrega === "retirada") {
+        pickupCount += 1;
+      } else {
+        motoboyCount += 1;
+        motoboyFees += Number(o.taxa_entrega || 0);
+      }
+    }
+
+    const payHtml = payGroups
+      .map((g) => {
+        const pct = Math.round((g.total / totalRevenue) * 100);
+        return `
+          <div class="dash-breakdown-row">
+            <div class="dash-breakdown-top">
+              <span>${escapeHTML(g.label)}</span>
+              <strong>${formatBRL(g.total)}</strong>
+            </div>
+            <div class="dash-breakdown-bar">
+              <div class="dash-breakdown-fill" style="width:${pct}%;"></div>
+            </div>
+            <div class="dash-breakdown-meta">${g.count} pedido(s) • ${pct}% do faturamento</div>
+          </div>`;
+      })
+      .join("");
+
+    const deliveryHtml = `
+      <div class="dash-breakdown-row">
+        <div class="dash-breakdown-top">
+          <span>🛵 Motoboy vs 🏪 Retirada na Loja</span>
+          <strong>${motoboyCount} / ${pickupCount}</strong>
+        </div>
+        <div class="dash-breakdown-meta">
+          Entregas: ${motoboyCount} pedido(s) (Taxas: ${formatBRL(motoboyFees)}) • Retiradas grátis: ${pickupCount} pedido(s)
+        </div>
+      </div>`;
+
+    dom.dashCashBreakdown.innerHTML = payHtml + deliveryHtml;
+  }
+
+  function renderDashboardCalendar() {
+    if (!dom.dashCalendarGrid || !currentLoja) return;
+
+    const today = getTodaySaoPauloIsoClient();
+    const year = dashCalYear || Number(today.slice(0, 4));
+    const month = dashCalMonth || Number(today.slice(5, 7));
+    const bounds = getMonthBounds(year, month);
+
+    if (dom.dashCalMonthLabel) {
+      try {
+        const label = new Intl.DateTimeFormat("pt-BR", {
+          month: "long",
+          year: "numeric",
+          timeZone: "UTC"
+        }).format(new Date(Date.UTC(year, month - 1, 15)));
+        dom.dashCalMonthLabel.textContent = label;
+      } catch (_) {
+        dom.dashCalMonthLabel.textContent = `${String(month).padStart(2, "0")}/${year}`;
+      }
+    }
+
+    const byDay = new Map();
+    const recompraCountByDay = new Map();
+
+    for (const o of dashboardOrders) {
+      if (o._spDate >= bounds.start && o._spDate <= bounds.end && o.status !== "cancelado") {
+        const cur = byDay.get(o._spDate) || { total: 0, count: 0, orders: [] };
+        cur.total += Number(o.total || 0);
+        cur.count += 1;
+        cur.orders.push(o);
+        byDay.set(o._spDate, cur);
+      }
+      if (o.proxima_recompra_em && o.status !== "cancelado") {
+        const rIso = String(o.proxima_recompra_em).slice(0, 10);
+        if (rIso >= bounds.start && rIso <= bounds.end) {
+          recompraCountByDay.set(rIso, (recompraCountByDay.get(rIso) || 0) + 1);
+        }
+      }
+    }
+
+    const activePlan = getActivePlanInfo();
+    const showRecompraDot = Boolean(activePlan?.permite_recompra_notif);
+    const maxDayTotal = Math.max(1, ...Array.from(byDay.values()).map((d) => d.total));
+
+    if (!dashSelectedDay || dashSelectedDay < bounds.start || dashSelectedDay > bounds.end) {
+      dashSelectedDay = today >= bounds.start && today <= bounds.end ? today : bounds.start;
+    }
+
+    const cells = [];
+    for (let empty = 0; empty < bounds.firstWeekday; empty += 1) {
+      cells.push(`<div class="dash-cal-cell is-empty" aria-hidden="true"></div>`);
+    }
+
+    for (let day = 1; day <= bounds.daysInMonth; day += 1) {
+      const iso = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+      const stat = byDay.get(iso);
+      const recompraCount = showRecompraDot ? recompraCountByDay.get(iso) || 0 : 0;
+
+      let heatCls = "";
+      if (stat && stat.total > 0) {
+        const ratio = stat.total / maxDayTotal;
+        heatCls = ratio >= 0.66 ? "heat-3" : ratio >= 0.28 ? "heat-2" : "heat-1";
+      }
+
+      const classes = [
+        "dash-cal-cell",
+        heatCls,
+        iso === today ? "is-today" : "",
+        iso === dashSelectedDay ? "is-selected" : ""
+      ]
+        .filter(Boolean)
+        .join(" ");
+
+      cells.push(`
+        <button type="button" class="${classes}" data-cal-day="${iso}">
+          <div class="dash-cal-cell-top">
+            <span class="dash-cal-day-num">${day}</span>
+            ${
+              recompraCount > 0
+                ? `<span class="dash-cal-recompra-dot" title="${recompraCount} recompra(s) prevista(s)">🔔${recompraCount}</span>`
+                : ""
+            }
+          </div>
+          <div class="dash-cal-cell-metrics">
+            <span class="dash-cal-cell-count">${stat ? `${stat.count} ped.` : "—"}</span>
+            <span class="dash-cal-cell-total">${stat ? escapeHTML(formatCompactBRL(stat.total)) : ""}</span>
+          </div>
+        </button>`);
+    }
+
+    dom.dashCalendarGrid.innerHTML = cells.join("");
+
+    // Extrato do Dia Selecionado
+    const selectedOrders = dashboardOrders.filter((o) => o._spDate === dashSelectedDay);
+    const validSelected = selectedOrders.filter((o) => o.status !== "cancelado");
+    const dayMetrics = sumValidOrdersMetrics(selectedOrders);
+
+    if (dom.dashDayDetailTitle) {
+      dom.dashDayDetailTitle.textContent = `Extrato de ${formatFullBrDate(dashSelectedDay)}`;
+    }
+    if (dom.dashDayDetailSummary) {
+      const mpSum = validSelected
+        .filter((o) => o.forma_pagamento === "mp_online")
+        .reduce((s, o) => s + Number(o.total || 0), 0);
+      const cardSum = validSelected
+        .filter((o) => o.forma_pagamento === "cartao_entrega")
+        .reduce((s, o) => s + Number(o.total || 0), 0);
+      const cashSum = validSelected
+        .filter((o) => o.forma_pagamento === "dinheiro_entrega")
+        .reduce((s, o) => s + Number(o.total || 0), 0);
+
+      dom.dashDayDetailSummary.innerHTML =
+        validSelected.length > 0
+          ? `<strong>${validSelected.length} pedido(s) válido(s)</strong> • Total: <strong>${formatBRL(dayMetrics.revenue)}</strong> (MP Online: ${formatBRL(mpSum)} • Cartão Entrega: ${formatBRL(cardSum)} • Dinheiro: ${formatBRL(cashSum)} • Taxas Motoboy: ${formatBRL(dayMetrics.deliveryFees)})`
+          : "Nenhum pedido válido registrado nesta data.";
+    }
+
+    if (dom.dashDayDetailOrders) {
+      if (selectedOrders.length === 0) {
+        dom.dashDayDetailOrders.innerHTML = `<p class="results-subtitle">Sem movimentação neste dia.</p>`;
+      } else {
+        dom.dashDayDetailOrders.innerHTML = selectedOrders
+          .map((o) => {
+            const modalLabel = o.tipo_entrega === "retirada" ? "Retirada" : "Motoboy";
+            return `
+              <div class="dash-day-order-row">
+                <div>
+                  <strong>#${escapeHTML(o.protocolo)}</strong> • ${escapeHTML(o._spTime || "")} • ${escapeHTML(o.cliente_nome)}
+                  <div style="font-size:0.78rem;color:var(--text-muted);margin-top:2px;">
+                    ${escapeHTML(modalLabel)} • ${escapeHTML(formatPaymentMethodLabel(o.forma_pagamento))}
+                    ${o.cupom_codigo ? ` • Cupom: ${escapeHTML(o.cupom_codigo)}` : ""}
+                  </div>
+                </div>
+                <div style="display:flex;align-items:center;gap:10px;">
+                  <span class="badge ${getOrderStatusBadgeClass(o.status)}">${escapeHTML(formatOrderStatusLabel(o.status))}</span>
+                  <strong>${formatBRL(o.total)}</strong>
+                </div>
+              </div>`;
+          })
+          .join("");
+      }
+    }
+  }
+
+  function renderDashboardAdvancedReports(validOrders) {
+    // 1. Top 5 Produtos / Pesos
+    if (dom.dashTopProducts) {
+      const prodMap = new Map();
+      for (const o of validOrders) {
+        const items = Array.isArray(o.itens_resumo) ? o.itens_resumo : [];
+        for (const it of items) {
+          const varLabel = it.variacao_label ? ` (${it.variacao_label})` : "";
+          const label = `${it.produto_nome || "Produto"}${varLabel}`;
+          const qty = Math.max(1, Number(it.quantidade || 1));
+          const sub = Number(it.subtotal || Number(it.preco_unitario || 0) * qty);
+          const cur = prodMap.get(label) || { label, qty: 0, total: 0 };
+          cur.qty += qty;
+          cur.total += sub;
+          prodMap.set(label, cur);
+        }
+      }
+
+      const topProds = Array.from(prodMap.values())
+        .sort((a, b) => b.total - a.total || b.qty - a.qty)
+        .slice(0, 5);
+
+      dom.dashTopProducts.innerHTML =
+        topProds.length === 0
+          ? `<p class="results-subtitle">Sem vendas de produtos neste período.</p>`
+          : topProds
+              .map(
+                (p, idx) => `
+              <div class="dash-rank-item">
+                <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+                  <span class="dash-rank-pos">${idx + 1}</span>
+                  <div style="min-width:0;">
+                    <strong style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHTML(p.label)}</strong>
+                    <small style="color:var(--text-muted);">${p.qty} unidade(s)</small>
+                  </div>
+                </div>
+                <strong style="white-space:nowrap;">${formatBRL(p.total)}</strong>
+              </div>`
+              )
+              .join("");
+    }
+
+    // 2. Top 5 Bairros
+    if (dom.dashTopBairros) {
+      const bairroMap = new Map();
+      for (const o of validOrders) {
+        if (o.tipo_entrega === "retirada") continue;
+        const rawBairro = String(o.endereco_entrega?.bairro || "").trim();
+        const label = rawBairro || "Bairro não informado";
+        const key = label.toLowerCase();
+        const cur = bairroMap.get(key) || { label, count: 0, total: 0 };
+        cur.count += 1;
+        cur.total += Number(o.total || 0);
+        bairroMap.set(key, cur);
+      }
+
+      const topBairros = Array.from(bairroMap.values())
+        .sort((a, b) => b.count - a.count || b.total - a.total)
+        .slice(0, 5);
+
+      dom.dashTopBairros.innerHTML =
+        topBairros.length === 0
+          ? `<p class="results-subtitle">Nenhuma entrega motoboy neste período.</p>`
+          : topBairros
+              .map(
+                (b, idx) => `
+              <div class="dash-rank-item">
+                <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+                  <span class="dash-rank-pos">${idx + 1}</span>
+                  <div>
+                    <strong>${escapeHTML(b.label)}</strong>
+                    <small style="display:block;color:var(--text-muted);">${b.count} entrega(s)</small>
+                  </div>
+                </div>
+                <strong style="white-space:nowrap;">${formatBRL(b.total)}</strong>
+              </div>`
+              )
+              .join("");
+    }
+
+    // 3. Alerta de Estoque Baixo (<= 5 unidades em produto ou variação)
+    if (dom.dashLowStockList) {
+      const alerts = [];
+      for (const prod of products) {
+        if (prod.ativo === false) continue;
+        const vars = normalizeProductVariations(prod.variacoes);
+        if (vars.length > 0) {
+          for (const v of vars) {
+            const st = Number(v.estoque || 0);
+            if (st <= 5) {
+              alerts.push({ name: `${prod.nome} (${v.label})`, stock: st });
+            }
+          }
+        } else {
+          const st = Number(prod.estoque || 0);
+          if (st <= 5) {
+            alerts.push({ name: prod.nome, stock: st });
+          }
+        }
+      }
+
+      alerts.sort((a, b) => a.stock - b.stock);
+
+      dom.dashLowStockList.innerHTML =
+        alerts.length === 0
+          ? `<p class="results-subtitle">Tudo em dia! Nenhum item ativo com estoque ≤ 5.</p>`
+          : alerts
+              .slice(0, 10)
+              .map(
+                (item) => `
+              <div class="dash-stock-alert-item ${item.stock > 0 ? "is-low" : ""}">
+                <span>${escapeHTML(item.name)}</span>
+                <strong>${item.stock <= 0 ? "ESGOTADO" : `${item.stock} un.`}</strong>
+              </div>`
+              )
+              .join("");
+    }
+  }
+
+  function exportDashboardCsv() {
+    if (!currentLoja || !hasProOrEnterprisePlan()) {
+      showToast("Recurso Pro / Enterprise", "Faça upgrade para exportar relatórios CSV.", "warning");
+      return;
+    }
+
+    const range = getDashboardDateRange();
+    const list = dashboardOrders.filter((o) => o._spDate >= range.start && o._spDate <= range.end);
+    if (list.length === 0) {
+      showToast("Sem dados para exportar", "Não há pedidos no período selecionado.", "info");
+      return;
+    }
+
+    const csvCell = (val) => `"${String(val ?? "").replace(/"/g, '""')}"`;
+    const headers = [
+      "Protocolo",
+      "Data",
+      "Hora",
+      "Cliente",
+      "WhatsApp",
+      "Modalidade",
+      "Bairro",
+      "Pagamento",
+      "Cupom",
+      "Subtotal",
+      "Taxa Entrega",
+      "Desconto",
+      "Total",
+      "Status"
+    ];
+
+    const rows = list.map((o) => [
+      o.protocolo,
+      formatFullBrDate(o._spDate),
+      o._spTime || "",
+      o.cliente_nome,
+      o.cliente_whatsapp,
+      o.tipo_entrega === "retirada" ? "Retirada na loja" : "Motoboy",
+      o.tipo_entrega === "retirada" ? "-" : o.endereco_entrega?.bairro || "",
+      formatPaymentMethodLabel(o.forma_pagamento),
+      o.cupom_codigo || "",
+      Number(o.subtotal || 0).toFixed(2).replace(".", ","),
+      Number(o.taxa_entrega || 0).toFixed(2).replace(".", ","),
+      Number(o.desconto || 0).toFixed(2).replace(".", ","),
+      Number(o.total || 0).toFixed(2).replace(".", ","),
+      formatOrderStatusLabel(o.status)
+    ]);
+
+    const csvContent =
+      "\uFEFF" +
+      [headers, ...rows].map((cols) => cols.map(csvCell).join(";")).join("\r\n");
+
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `relatorio-${currentLoja.slug}-${range.start}-a-${range.end}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    showToast("CSV exportado!", `${list.length} pedido(s) exportado(s).`, "success");
   }
 
   function updateSupportButtonForPlan() {
