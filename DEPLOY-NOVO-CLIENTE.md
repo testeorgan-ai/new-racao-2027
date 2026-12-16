@@ -1,149 +1,77 @@
-# Deploy de Novo Cliente — Checklist Master White-Label (< 1 hora)
+# Guia de Implantação & Onboarding — PetDelivery SaaS (Multi-Tenant)
 
-Este guia descreve o passo a passo exato para clonar o **Template Master White-Label** e colocar uma nova loja no ar (modo **Delivery Local por Bairro** ou **E-commerce Nacional via Melhor Envio**) em menos de 1 hora.
-
----
-
-## Resumo do Tempo Estimado
-
-| Etapa | Ação Principal | Tempo |
-| :--- | :--- | :---: |
-| 1 | Clonar o repositório do Template Master | ~5 min |
-| 2 | Criar projeto no Supabase e rodar `supabase/schema-master.sql` | ~10 min |
-| 3 | Trocar tema visual (`css/theme.css`), logo e favicons | ~10 min |
-| 4 | Configurar nicho, textos e chaves em `js/config.js` | ~10 min |
-| 5 | Atualizar `manifest.json`, meta tags Open Graph (`index.html`) e `robots.txt` | ~5 min |
-| 6 | Subir na Vercel, configurar Env Vars, Webhook MP e `ntfy` | ~10 min |
-| 7 | Cadastrar bairros/produtos no `/admin.html` e validar Go-Live | ~10 min |
+Este guia descreve:
+1. **Onboarding de um Novo Cliente Lojista (< 5 minutos)** sem precisar clonar código nem fazer novo deploy.
+2. **Implantação da Plataforma SaaS do Zero (< 30 minutos)** caso esteja subindo um novo ambiente próprio.
 
 ---
 
-## Passo 1 — Clonar o Template Master (~5 min)
+## Parte 1 — Onboarding de Novo Lojista (< 5 min, Zero Deploy Novo)
 
-1. Crie uma nova cópia / repositório para o cliente a partir deste template.
-2. Abra a pasta do novo cliente localmente no seu editor.
-3. Confirme que não existem arquivos `.env` de clientes anteriores na pasta raiz.
+Como a plataforma é **Multi-Tenant**, todos os lojistas rodam na mesma aplicação publicada na Vercel, isolados por `loja_id` no Supabase (`?loja=slug` ou domínio próprio).
 
----
+### Opção A — Auto-Cadastro (Self-Service pelo Lojista)
+1. Envie o link da página comercial da plataforma: `https://SEU-DOMINIO/vender` (ou `/planos`, ou a própria raiz `/` sem `?loja=`).
+2. O lojista escolhe o plano (**Básico**, **Pro** ou **Enterprise**) no ciclo **Mensal (30 dias)** ou **Anual (365 dias com 2 meses grátis)** e cai em `/admin?modo=cadastro&plano=...&periodo=...`.
+3. Ele cria e-mail/senha, preenche o onboarding da loja (nome, slug `?loja=`, WhatsApp, cidade, taxa de motoboy e pedido mínimo) e paga a primeira assinatura via Mercado Pago Checkout Pro.
+4. Assim que o pagamento é aprovado (`/api/webhook-saas-mp` ou retorno imediato no `/admin`), a vitrine `https://SEU-DOMINIO/?loja=slug` é liberada automaticamente.
 
-## Passo 2 — Banco de Dados Supabase (`supabase/schema-master.sql`) (~10 min)
+### Opção B — Criação Assistida pelo Dono do SaaS (`/superadmin`)
+1. Acesse `https://SEU-DOMINIO/superadmin` com um e-mail listado em `SUPERADMIN_EMAILS`.
+2. Clique em **+ Nova Loja**, informe e-mail, senha inicial, nome, slug, WhatsApp, cidade e plano.
+3. A loja nasce ativa com as 7 categorias padrão de Casa de Ração (`Rações Cães`, `Rações Gatos`, `Petiscos`, `Higiene & Banho`, `Acessórios`, `Farmácia Pet`, `Aves & Roedores`).
+4. Nos cards das lojas, você pode usar **✅ +30 dias** ou **🎁 +1 ano (365d)** caso receba o pagamento via Pix direto por fora.
 
-1. Acesse [supabase.com](https://supabase.com/dashboard) e crie um **New Project**.
-2. Vá em **SQL Editor → New Query**, cole todo o conteúdo de `supabase/schema-master.sql` e clique em **Run**.
-   > *Nota:* Se estiver atualizando uma loja já existente que usava o schema antigo, rode `supabase/migration-local-delivery.sql` em vez do `schema-master.sql`.
-3. **Blindagem de Autenticação (Obrigatório):**
-   - Vá em **Authentication → Sign In / Providers → Email**.
-   - **DESATIVE** a opção **"Allow new users to sign up"** (impede que estranhos criem contas e acessem o painel admin).
-   - Vá em **Authentication → Users → Add user**, crie o e-mail e senha forte do lojista e marque **Auto Confirm User**.
-4. Vá em **Project Settings → API** (ou **API Keys**) e anote:
-   - `Project URL` (`SUPABASE_URL`)
-   - `anon / publishable` (`SUPABASE_ANON_KEY`)
-   - `service_role / secret` (`SUPABASE_SERVICE_ROLE_KEY` — **nunca** colocar no front-end)
+### Recursos por Plano
+- **Plano Básico:** até 50 produtos, variações de peso/granel, entrega motoboy / retirada grátis, pagamento na entrega (dinheiro com troco ou maquininha), login + histórico do cliente, sinalizador de novos pedidos em 12s, Dashboard com resumo + calendário financeiro.
+- **Plano Pro:** tudo do Básico + produtos ilimitados + **Mercado Pago Online** (Pix/Cartão direto na conta do lojista) + **Domínio Próprio** + **Cupons de Desconto** + **Dashboard Avançado** (Top Produtos, Top Bairros, Alerta de Estoque Baixo e Exportar CSV).
+- **Plano Enterprise:** tudo do Pro + notificações push instantâneas no app **ntfy** + **Radar e Web Push de Recompra** (baseado nos dias de duração da ração) + **Suporte 24h Prioritário**.
 
----
-
-## Passo 3 — Identidade Visual (`css/theme.css`) e Imagens/Favicon (~10 min)
-
-1. Abra `css/theme.css` e ajuste as variáveis dentro de `:root`:
-   - Fundos: `--bg-main`, `--bg-section-alt`, `--bg-footer`, `--bg-card`, `--bg-input`
-   - Cores da marca: `--color-primary`, `--color-primary-hover`, `--color-accent`, `--color-glow`
-   - Fontes e raios: `--font-heading`, `--font-body`, `--radius-sm`, `--radius-md`, `--radius-lg`
-   - *Dica:* Há presets prontos comentados no rodapé de `css/theme.css` (Casa de Ração/Pet, Food/Hamburgueria, Farmácia/Empório e Boutique).
-2. Substitua os arquivos de imagem em `assets/img/` mantendo exatamente os mesmos nomes e dimensões:
-   - `assets/img/logo.png` (logotipo no cabeçalho da loja e admin)
-   - `assets/img/favicon.ico`
-   - `assets/img/favicon-16x16.png` (`16x16`)
-   - `assets/img/favicon-32x32.png` (`32x32`)
-   - `assets/img/apple-touch-icon.png` (`180x180`)
-   - `assets/img/android-chrome-512x512.png` (`512x512` — usado também no PWA e como fallback de prévia Open Graph)
+### Conectar Domínio Próprio do Lojista (Pro e Enterprise)
+1. Na **Vercel** (projeto principal) → **Settings → Domains**, adicione o domínio do cliente (ex.: `racoessilva.com.br`).
+2. No provedor de DNS do lojista (Registro.br, Cloudflare, GoDaddy):
+   - Registro `@` (raiz): tipo **`A`** apontando para **`76.76.21.21`**.
+   - Registro `www`: tipo **`CNAME`** apontando para **`cname.vercel-dns.com`**.
+3. No painel `/admin` → **Minha Loja & Mercado Pago** (ou via `/superadmin`), preencha **Domínio Próprio** com `racoessilva.com.br`.
+4. Ao acessar `https://racoessilva.com.br`, `js/store-context.js` identifica automaticamente a loja correta sem precisar de `?loja=`.
 
 ---
 
-## Passo 4 — Configuração de Nicho e Credenciais (`js/config.js`) (~10 min)
+## Parte 2 — Subir uma Nova Instância da Plataforma do Zero (< 30 min)
 
-Abra `js/config.js` e edite o objeto `STORE_CONFIG`:
+### Passo 1 — Banco de Dados no Supabase
+1. Crie um projeto em [supabase.com/dashboard](https://supabase.com/dashboard).
+2. No **SQL Editor → New Query**, execute todo o conteúdo de [`supabase/schema.sql`](supabase/schema.sql).
+   - *Caso esteja apenas atualizando um banco antigo*, execute na ordem apenas as migrações pendentes:
+     1. [`supabase/migration-superadmin-saas.sql`](supabase/migration-superadmin-saas.sql)
+     2. [`supabase/migration-saas-billing.sql`](supabase/migration-saas-billing.sql)
+     3. [`supabase/migration-plan-features.sql`](supabase/migration-plan-features.sql)
+     4. [`supabase/migration-retention-coupons.sql`](supabase/migration-retention-coupons.sql)
+     5. [`supabase/migration-annual-billing.sql`](supabase/migration-annual-billing.sql)
+3. **Configurar Supabase Auth:**
+   - Em **Authentication → Sign In / Providers → Email**, garanta que **Enable Email provider** esteja ativo.
+   - Recomendado desativar **Confirm email** (ou configurar um SMTP próprio em *Project Settings → Authentication → SMTP Settings*) para que novos lojistas e clientes não fiquem bloqueados pelo limite padrão de e-mails gratuitos.
+   - Em **Authentication → URL Configuration → Redirect URLs**, adicione `https://SEU-DOMINIO/**` para que o fluxo **Esqueci minha senha** (`/admin` e vitrine) redirecione corretamente.
 
-1. **Modos de Operação:**
-   - `nicho`: `'casa_racao'` | `'food'` | `'ecommerce'`
-   - `shippingMode`: `'bairros'` (Delivery Local por Motoboy) ou `'melhor_envio'` (Frete Nacional)
-   - `allowPickup`: `true` ou `false` (Retirar na loja grátis)
-   - `paymentModes`:
-     - `mercadoPagoOnline`: `true` / `false` (Pix e Cartão Online)
-     - `payOnDelivery`: `true` / `false` (Cartão na Maquininha e Dinheiro com troco)
-   - `features`:
-     - `ageGate`: `false` (só `true` para lojas +18)
-     - `discreetPackaging`: `false` (só `true` para envio discreto)
-     - `repeatLastOrder`: `true` (botão "Pedir Novamente" em 1 clique)
-     - `weightVariations`: `true` (opções de peso/embalagem como 1kg / 15kg)
-2. **Identidade e Textos:**
-   - Atualize `nome`, `nomeCurto`, `subtituloLogo`, `icone`, `slogan`, `whatsapp`, `whatsappExibicao`, `instagram`, `email`, `endereco`, `cidade`, `protocolPrefix` (ex: `RACAO`, `BURGER`, `LOJA`) e `storagePrefix` (ex: `racao_modelo`).
-   - Ajuste `textosLegais` e `vitrine` (barra superior, hero, diferenciais, `categoriasPadrao` e `adminPlaceholders`).
-3. **Credenciais Públicas (`credentials`):**
-   - `supabaseUrl`: cole a `Project URL` do Supabase.
-   - `supabaseAnonKey`: cole a chave pública `anon` / `sb_publishable_...`.
-   - `mpPublicKey`: cole a **Public Key** do Mercado Pago (`APP_USR-...`).
-   - `gtmId`: opcional (`GTM-XXXXXXX`) — deixe `""` se não usar Google Tag Manager.
+### Passo 2 — Identidade e Credenciais Públicas
+1. Edite [`js/config.js`](js/config.js):
+   - `platformName` / `platformTagline`
+   - `platformHosts` (se usar domínio próprio para a plataforma SaaS principal, ex.: `["app.seusaas.com.br"]`)
+   - `credentials.supabaseUrl` e `credentials.supabaseAnonKey` (apenas a chave pública `anon`)
+2. Ajuste cores padrão, fontes e raios em [`css/theme.css`](css/theme.css), além de favicons/logo em `assets/img/` e `manifest.json`.
 
----
-
-## Passo 5 — PWA, SEO e Meta Tags Open Graph (~5 min)
-
-> **Importante (SEO/WhatsApp/Instagram):** Crawlers de redes sociais **não executam JavaScript client-side** na página inicial. Por isso, as meta tags estáticas da home precisam estar atualizadas diretamente no `index.html`. Já os links individuais de produtos (`/p/<id>`) têm suas meta tags Open Graph geradas dinamicamente no servidor por `api/product-page.js`.
-
-1. **`manifest.json`:**
-   - Atualize `"name"`, `"short_name"`, `"description"`, `"background_color"` (igual ao `--bg-main`) e `"theme_color"` (igual ao `--color-primary`).
-2. **`index.html`:**
-   - Atualize `<title>`, `<meta name="theme-color">`, `<meta name="description">` e `<script id="storeJsonLd">`.
-   - Atualize as tags **Open Graph**: `og:site_name`, `og:title`, `og:description`, `og:image` (use a URL absoluta `https://DOMINIO-DO-CLIENTE/assets/img/android-chrome-512x512.png` para garantir prévia no WhatsApp) e adicione `<meta property="og:url" content="https://DOMINIO-DO-CLIENTE/" />`.
-   - Atualize as tags `twitter:title`, `twitter:description` e `twitter:image`.
-3. **`robots.txt`:**
-   - Adicione ao final a linha com o domínio final do cliente:
-     `Sitemap: https://DOMINIO-DO-CLIENTE/sitemap.xml`
+### Passo 3 — Deploy na Vercel e Variáveis de Ambiente
+1. Importe o repositório na [vercel.com](https://vercel.com) com **Framework Preset: Other** (zero-build).
+2. Configure todas as variáveis obrigatórias e recomendadas seguindo o guia [`docs/MANUAL-VERCEL-ENV.md`](docs/MANUAL-VERCEL-ENV.md) (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPERADMIN_EMAILS`, `SAAS_MP_ACCESS_TOKEN`, `SAAS_MP_WEBHOOK_SECRET` e opcionalmente chaves `VAPID_*`).
+3. Faça **Redeploy** e cadastre o webhook `https://SEU-DOMINIO/api/webhook-saas-mp` no Mercado Pago Developers.
 
 ---
 
-## Passo 6 — Deploy na Vercel, Variáveis de Ambiente, Webhook MP e `ntfy` (~10 min)
+## Checklist Final de Go-Live
 
-1. Importe o repositório na [vercel.com](https://vercel.com) (Framework Preset: **Other** / sem build command).
-2. Em **Settings → Environment Variables**, cadastre em **Production**:
-
-| Variável | Obrigatória? | Descrição / Exemplo |
-| :--- | :---: | :--- |
-| `SUPABASE_URL` | **Sim** | `https://seuprojeto.supabase.co` |
-| `SUPABASE_SERVICE_ROLE_KEY` | **Sim** | Chave secreta `service_role` do Supabase |
-| `MP_ACCESS_TOKEN` | **Sim** (se MP ativo) | Access Token de Produção do Mercado Pago |
-| `MP_WEBHOOK_SECRET` | **Recomendada** | Assinatura secreta do Webhook do Mercado Pago |
-| `MP_STATEMENT_DESCRIPTOR` | Opcional | Nome curto exibido na fatura do cartão (até 13 chars) |
-| `NTFY_TOPIC` | **Recomendada** | Tópico secreto no `ntfy.sh` (ex: `racao-silva-9k4m2p`) |
-| `NTFY_SERVER` | Opcional | Servidor `ntfy` customizado (padrão `https://ntfy.sh`) |
-| `SITE_URL` | **Recomendada** | Domínio oficial (ex: `https://racaosilva.com.br`) |
-| `STORE_NAME` | Opcional | Nome da loja para meta tags SSR `/p/:id` |
-| `ORDER_PROTOCOL_PREFIX` | Opcional | Prefixo do protocolo (sobrescreve `STORE_CONFIG.protocolPrefix`) |
-| `MELHOR_ENVIO_TOKEN` | Só se `melhor_envio` | Token da API Melhor Envio |
-| `MELHOR_ENVIO_ORIGIN_CEP` | Só se `melhor_envio` | CEP de origem (8 dígitos) |
-| `MELHOR_ENVIO_SANDBOX` | Só se `melhor_envio` | `false` em produção |
-| `MELHOR_ENVIO_USER_AGENT` | Só se `melhor_envio` | `NomeDaLoja (email@dominio.com)` |
-
-3. Clique em **Deploy** (ou **Redeploy** após salvar as variáveis).
-4. **Configurar Webhook no Mercado Pago:**
-   - No painel Mercado Pago Developers → sua aplicação → **Webhooks → Configurar notificações**.
-   - URL de produção: `https://DOMINIO-DO-CLIENTE/api/webhook-mp`.
-   - Evento: marque **Pagamentos (`payment`)**, salve e copie a **Assinatura secreta** para `MP_WEBHOOK_SECRET` na Vercel (faça Redeploy se adicionar depois).
-5. **Configurar App `ntfy` no celular do lojista:**
-   - Instale o app **ntfy** (Android/iOS) e inscreva-se exatamente no tópico definido em `NTFY_TOPIC`.
-
----
-
-## Passo 7 — Setup Inicial no Admin (`/admin.html`) & Checklist de Go-Live (~10 min)
-
-1. Acesse `https://DOMINIO-DO-CLIENTE/admin.html` e faça login com o usuário criado no Passo 2.
-2. **Aba Bairros & Taxas** *(se `shippingMode === 'bairros'`)*: cadastre todos os bairros atendidos com taxa, valor de frete grátis (opcional) e tempo estimado.
-3. **Aba Produtos & Estoque**: cadastre os primeiros produtos (adicione variações de peso/tamanho quando aplicável, ex: `1kg`, `3kg`, `15kg`).
-4. **Aba Configurações**: ajuste desconto Pix, parcelas máximas, texto de retirada, horário automático de funcionamento e mensagem de loja fechada.
-5. **Teste de Ponta a Ponta (Go-Live):**
-   - [ ] Abrir vitrine no celular e testar seleção de variações de peso (preço atualiza na hora).
-   - [ ] Testar escolha de bairro + regra de frete grátis automático + opção Retirar na loja.
-   - [ ] Testar o switch **Loja Aberta / Loja Fechada** no topo do Admin e confirmar que a vitrine exibe o banner e bloqueia pedidos quando fechada.
-   - [ ] Reabrir a loja e fazer 1 pedido de teste **Dinheiro na Entrega (com troco)**: confirmar gravação como `Aguardando Preparo`, baixa de estoque e chegada imediata do push no `ntfy` com modalidade `MOTOBOY`, bairro e troco.
-   - [ ] Fazer 1 pedido de teste **Pix Online**: confirmar geração do QR Code, pagamento, mudança automática para `Pago` via webhook e chegada do push no `ntfy`.
-   - [ ] Testar o botão **"Pedir Novamente"** após concluir o pedido.
+- [ ] Acessar `https://SEU-DOMINIO/` sem `?loja=` e confirmar abertura da página comercial `/vender` com alternador **Mensal / Anual (2 meses grátis)**.
+- [ ] Entrar em `/superadmin` com o e-mail de `SUPERADMIN_EMAILS` e verificar os planos e configurações globais.
+- [ ] Criar uma loja teste no `/admin?modo=cadastro`, testar onboarding e geração de fatura no Mercado Pago (Mensal e Anual).
+- [ ] No `/admin` (plano Pro/Enterprise), testar abertura no **📊 Dashboard**, calendário interativo, cadastro de produto com variações de peso + `dias_recompra` e criação de cupom.
+- [ ] Abrir a vitrine `https://SEU-DOMINIO/?loja=slug-teste`, testar login do cliente, aplicação de cupom, envio de pedido (com sinalizador 12s tocando no `/admin`) e histórico com **Pedir Novamente**.
+- [ ] Testar **Esqueci minha senha** no `/admin` e no modal de cliente da vitrine.
