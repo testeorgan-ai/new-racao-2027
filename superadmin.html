@@ -76,6 +76,7 @@
       <!-- ABAS DO SUPER ADMIN -->
       <div class="admin-tabs">
         <button type="button" class="admin-tab-btn active" data-sa-tab="lojas">🏪 Lojas / Clientes</button>
+        <button type="button" class="admin-tab-btn" data-sa-tab="planos">💳 Planos &amp; Faturas</button>
         <button type="button" class="admin-tab-btn" data-sa-tab="pedidos">🧾 Pedidos Globais</button>
         <button type="button" class="admin-tab-btn" data-sa-tab="config">⚙️ Controle Global do SaaS</button>
       </div>
@@ -107,7 +108,21 @@
         <div id="saStoresList" class="admin-list"></div>
       </section>
 
-      <!-- ABA 2: PEDIDOS GLOBAIS -->
+      <!-- ABA 2: PLANOS & FATURAS SAAS -->
+      <section id="saTabPlanos" class="admin-panel hidden">
+        <h2>Planos de Assinatura do SaaS</h2>
+        <p class="results-subtitle" style="margin-bottom:16px;">
+          Edite preços, limites e benefícios cobrados automaticamente no Checkout Pro (Mercado Pago).
+        </p>
+        <div id="saPlansEditorList" class="admin-list" style="margin-bottom:28px;"></div>
+
+        <div class="panel-header-row">
+          <h2>Histórico de Faturas &amp; Pagamentos SaaS</h2>
+        </div>
+        <div id="saInvoicesList" class="admin-list"></div>
+      </section>
+
+      <!-- ABA 3: PEDIDOS GLOBAIS -->
       <section id="saTabPedidos" class="admin-panel hidden">
         <div class="panel-header-row">
           <h2>Últimos Pedidos da Plataforma</h2>

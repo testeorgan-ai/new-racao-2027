@@ -62,7 +62,7 @@
       ]
     },
     {
-      "source": "/api/(create-order|create-payment|keep-alive|webhook-mp|superadmin)",
+      "source": "/api/(create-order|create-payment|keep-alive|webhook-mp|superadmin|saas-checkout|webhook-saas-mp)",
       "headers": [
         {
           "key": "Cache-Control",

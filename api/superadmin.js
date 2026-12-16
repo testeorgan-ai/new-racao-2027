@@ -11,7 +11,9 @@ const {
   getSupabaseConfig,
   buildSupabaseHeaders,
   normalizeHostname,
-  roundMoney
+  roundMoney,
+  getTodaySaoPauloIso,
+  addDaysToIsoDate
 } = require("./_lib/utils");
 
 const DEFAULT_PET_CATEGORIES = [
@@ -127,6 +129,7 @@ function sanitizeLojaForSuperAdmin(row, ownerEmailMap, statsMap) {
     aberto: row.aberto !== false,
     ativo: row.ativo !== false,
     plano: row.plano || "basico",
+    status_assinatura: row.status_assinatura || (row.ativo ? "ativa" : "aguardando_pagamento"),
     assinatura_valida_ate: row.assinatura_valida_ate || null,
     notas_internas_saas: row.notas_internas_saas || "",
     created_at: row.created_at,
@@ -156,7 +159,7 @@ async function fetchAuthUsersMap(supabaseUrl, serviceKey) {
 async function handleOverview({ supabaseUrl, serviceKey }) {
   const headers = buildSupabaseHeaders(serviceKey, false);
 
-  const [lojasRes, prodsRes, pedidosRes, saasRes, ownerEmailMap] = await Promise.all([
+  const [lojasRes, prodsRes, pedidosRes, saasRes, planosRes, faturasRes, ownerEmailMap] = await Promise.all([
     fetch(`${supabaseUrl}/rest/v1/lojas?select=*&order=created_at.desc`, { headers }),
     fetch(`${supabaseUrl}/rest/v1/produtos?select=id,loja_id,ativo`, { headers }),
     fetch(
@@ -164,6 +167,10 @@ async function handleOverview({ supabaseUrl, serviceKey }) {
       { headers }
     ),
     fetch(`${supabaseUrl}/rest/v1/saas_config?id=eq.1&select=*&limit=1`, { headers }),
+    fetch(`${supabaseUrl}/rest/v1/planos_saas?select=*&order=ordem.asc`, { headers }),
+    fetch(`${supabaseUrl}/rest/v1/assinaturas_pagamentos?select=*&order=created_at.desc&limit=150`, {
+      headers
+    }),
     fetchAuthUsersMap(supabaseUrl, serviceKey)
   ]);
 
@@ -176,6 +183,8 @@ async function handleOverview({ supabaseUrl, serviceKey }) {
   const prodsRaw = prodsRes.ok ? (await prodsRes.json()) || [] : [];
   const pedidosRaw = pedidosRes.ok ? (await pedidosRes.json()) || [] : [];
   const saasRows = saasRes.ok ? (await saasRes.json()) || [] : [];
+  const planos = planosRes.ok ? (await planosRes.json()) || [] : [];
+  const faturasRaw = faturasRes.ok ? (await faturasRes.json()) || [] : [];
 
   const lojaNameMap = new Map(lojasRaw.map((l) => [l.id, l.nome]));
   const statsMap = new Map();
@@ -209,7 +218,22 @@ async function handleOverview({ supabaseUrl, serviceKey }) {
     }
   }
 
-  const todayIso = new Date().toISOString().slice(0, 10);
+  let receitaSaasTotal = 0;
+  let receitaSaas30d = 0;
+  for (const f of faturasRaw) {
+    if (f.status !== "pago") continue;
+    const val = Number(f.valor || 0);
+    receitaSaasTotal += val;
+    const ts = new Date(f.pago_em || f.created_at || 0).getTime();
+    if (ts >= cutoff30d) receitaSaas30d += val;
+  }
+
+  const faturas = faturasRaw.map((f) => ({
+    ...f,
+    loja_nome: lojaNameMap.get(f.loja_id) || "Loja removida"
+  }));
+
+  const todayIso = getTodaySaoPauloIso();
   const lojas = lojasRaw.map((l) => sanitizeLojaForSuperAdmin(l, ownerEmailMap, statsMap));
 
   const kpis = {
@@ -226,7 +250,9 @@ async function handleOverview({ supabaseUrl, serviceKey }) {
     totalPedidos: pedidosRaw.length,
     pedidos30d,
     gmvTotal: roundMoney(gmvTotal),
-    gmv30d: roundMoney(gmv30d)
+    gmv30d: roundMoney(gmv30d),
+    receitaSaasTotal: roundMoney(receitaSaasTotal),
+    receitaSaas30d: roundMoney(receitaSaas30d)
   };
 
   const recentOrders = pedidosRaw.slice(0, 100).map((o) => ({
@@ -244,7 +270,7 @@ async function handleOverview({ supabaseUrl, serviceKey }) {
     migration_pending: !saasRes.ok
   };
 
-  return { kpis, lojas, recentOrders, saasConfig };
+  return { kpis, lojas, recentOrders, saasConfig, planos, faturas };
 }
 
 async function handleToggleFlag({ supabaseUrl, serviceKey }, body) {
@@ -401,6 +427,7 @@ async function handleCreateTenant({ supabaseUrl, serviceKey }, body) {
       whatsapp,
       cidade,
       plano,
+      status_assinatura: "ativa",
       assinatura_valida_ate: validadeRaw || null,
       taxa_entrega_fixa: Math.max(0, Number(body.taxa_entrega_fixa || 0)),
       pedido_minimo: Math.max(0, Number(body.pedido_minimo || 0)),
@@ -500,6 +527,86 @@ async function handleUpdateSaasConfig({ supabaseUrl, serviceKey }, body) {
   return { ok: true };
 }
 
+async function handleUpdatePlan({ supabaseUrl, serviceKey }, body) {
+  const codigo = String(body.codigo || "").trim().toLowerCase();
+  if (!["basico", "pro", "enterprise"].includes(codigo)) {
+    throw Object.assign(new Error("Código de plano inválido."), { status: 400 });
+  }
+
+  const precoMensal = roundMoney(body.preco_mensal);
+  const diasCiclo = Math.max(1, parseInt(body.dias_ciclo || "30", 10) || 30);
+  const limiteRaw = String(body.limite_produtos ?? "").trim();
+  const limiteProdutos = limiteRaw ? Math.max(1, parseInt(limiteRaw, 10)) : null;
+
+  if (!Number.isFinite(precoMensal) || precoMensal <= 0) {
+    throw Object.assign(new Error("Preço mensal deve ser maior que zero."), { status: 400 });
+  }
+
+  const payload = {
+    nome: String(body.nome || "").trim(),
+    descricao: String(body.descricao || "").trim(),
+    preco_mensal: precoMensal,
+    dias_ciclo: diasCiclo,
+    limite_produtos: limiteProdutos,
+    permite_dominio_proprio: Boolean(body.permite_dominio_proprio),
+    destaque: Boolean(body.destaque),
+    ativo: Boolean(body.ativo)
+  };
+
+  const res = await fetch(
+    `${supabaseUrl}/rest/v1/planos_saas?codigo=eq.${encodeURIComponent(codigo)}`,
+    {
+      method: "PATCH",
+      headers: buildSupabaseHeaders(serviceKey, true),
+      body: JSON.stringify(payload)
+    }
+  );
+  if (!res.ok) {
+    const txt = await res.text().catch(() => "");
+    throw Object.assign(new Error(`Erro ao atualizar plano (${res.status}): ${txt}`), { status: 400 });
+  }
+  return { ok: true };
+}
+
+async function handleManualExtendSubscription({ supabaseUrl, serviceKey }, body) {
+  const lojaId = String(body.loja_id || "").trim();
+  const dias = Math.max(1, parseInt(body.dias || "30", 10) || 30);
+  if (!isValidUuid(lojaId)) {
+    throw Object.assign(new Error("Identificador loja_id inválido."), { status: 400 });
+  }
+
+  const getRes = await fetch(
+    `${supabaseUrl}/rest/v1/lojas?id=eq.${encodeURIComponent(lojaId)}&select=id,assinatura_valida_ate&limit=1`,
+    { headers: buildSupabaseHeaders(serviceKey, false) }
+  );
+  const rows = getRes.ok ? await getRes.json() : [];
+  const loja = Array.isArray(rows) ? rows[0] : null;
+  if (!loja) throw Object.assign(new Error("Loja não encontrada."), { status: 404 });
+
+  const today = getTodaySaoPauloIso();
+  const currentValid = loja.assinatura_valida_ate ? String(loja.assinatura_valida_ate).slice(0, 10) : "";
+  const baseDate = currentValid && currentValid > today ? currentValid : today;
+  const nextValidUntil = addDaysToIsoDate(baseDate, dias);
+
+  const patchRes = await fetch(
+    `${supabaseUrl}/rest/v1/lojas?id=eq.${encodeURIComponent(lojaId)}`,
+    {
+      method: "PATCH",
+      headers: buildSupabaseHeaders(serviceKey, true),
+      body: JSON.stringify({
+        ativo: true,
+        status_assinatura: "ativa",
+        assinatura_valida_ate: nextValidUntil
+      })
+    }
+  );
+  if (!patchRes.ok) {
+    const txt = await patchRes.text().catch(() => "");
+    throw Object.assign(new Error(`Erro ao estender assinatura: ${txt}`), { status: 400 });
+  }
+  return { ok: true, assinatura_valida_ate: nextValidUntil };
+}
+
 module.exports = async (req, res) => {
   try {
     const auth = await requireSuperAdmin(req);
@@ -533,6 +640,12 @@ module.exports = async (req, res) => {
     }
     if (action === "update_saas_config") {
       return res.status(200).json(await handleUpdateSaasConfig(auth, body));
+    }
+    if (action === "update_plan") {
+      return res.status(200).json(await handleUpdatePlan(auth, body));
+    }
+    if (action === "manual_extend_subscription") {
+      return res.status(200).json(await handleManualExtendSubscription(auth, body));
     }
 
     return res.status(400).json({ error: "Ação desconhecida em /api/superadmin." });

@@ -146,6 +146,11 @@
       </div>
 
       <!-- LINK PÚBLICO DA LOJA -->
+      <div id="subscriptionAlertBanner" class="subscription-alert-banner hidden" role="status">
+        <span id="subscriptionAlertText"></span>
+        <button type="button" id="btnGoToPlansTab" class="btn btn-primary btn-sm">💳 Liberar / Renovar Plano</button>
+      </div>
+
       <div class="store-share-bar">
         <span style="font-size:0.84rem;font-weight:700;">🔗 Link da sua loja:</span>
         <code id="storePublicUrlPreview">...</code>
@@ -158,6 +163,7 @@
         <button type="button" class="admin-tab-btn" data-tab="categorias">🏷️ Categorias</button>
         <button type="button" class="admin-tab-btn" data-tab="pedidos">🧾 Pedidos</button>
         <button type="button" class="admin-tab-btn" data-tab="lojaConfig">⚙️ Minha Loja &amp; Mercado Pago</button>
+        <button type="button" class="admin-tab-btn" data-tab="assinatura">💳 Meu Plano &amp; Assinatura</button>
       </div>
 
       <!-- ABA 1: PRODUTOS -->
@@ -386,7 +392,7 @@
               <div class="form-group">
                 <label for="cfgDominioCustomizado">Domínio Próprio (opcional)</label>
                 <input type="text" id="cfgDominioCustomizado" placeholder="Ex: racoessilva.com.br (sem https:// ou www.)" />
-                <small style="color:var(--text-muted);font-size:0.75rem;">
+                <small id="domainPlanHint" style="color:var(--text-muted);font-size:0.75rem;">
                   Opcional. Após adicionar o domínio na Vercel e apontar o DNS, a vitrine abrirá direto neste endereço sem precisar de <code>?loja=</code>.
                 </small>
               </div>
@@ -527,6 +533,22 @@
             </div>
           </div>
         </form>
+      </section>
+
+      <!-- ABA 5: MEU PLANO & ASSINATURA SAAS -->
+      <section id="tabAssinatura" class="admin-tab-content hidden">
+        <div class="admin-panel" style="margin-bottom:24px;">
+          <h2>Status da Assinatura</h2>
+          <div id="currentPlanSummaryCard"></div>
+          <div id="plansGridContainer" class="plans-grid"></div>
+        </div>
+
+        <div class="admin-panel">
+          <div class="panel-header-row">
+            <h2>Minhas Faturas</h2>
+          </div>
+          <div id="invoicesHistoryList" class="admin-list"></div>
+        </div>
       </section>
     </main>
   </div>

@@ -26,6 +26,28 @@ function normalizeMpToken(raw) {
     .trim();
 }
 
+function getCleanSaasMpToken() {
+  return normalizeMpToken(process.env.SAAS_MP_ACCESS_TOKEN);
+}
+
+function getTodaySaoPauloIso() {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).formatToParts(new Date());
+  const map = {};
+  for (const p of parts) map[p.type] = p.value;
+  return `${map.year}-${map.month}-${map.day}`;
+}
+
+function addDaysToIsoDate(isoDateStr, days) {
+  const [y, m, d] = String(isoDateStr).split("-").map(Number);
+  const utc = new Date(Date.UTC(y, m - 1, d + Number(days || 30)));
+  return utc.toISOString().slice(0, 10);
+}
+
 function isValidUuid(val) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
     String(val || "").trim()
@@ -578,10 +600,85 @@ function verifyMpWebhookSignature({ req, webhookSecret }) {
   }
 }
 
+/**
+ * Ativa uma fatura SaaS de forma idempotente e estende a validade da loja (+dias_ciclo).
+ */
+async function activateSaasInvoiceAndExtendStore({ faturaId, mpPaymentId, mpStatus }) {
+  if (!isValidUuid(faturaId)) return { activated: false, reason: "invalid_fatura_id" };
+  const { supabaseUrl, serviceKey } = getSupabaseConfig();
+  if (!supabaseUrl || !serviceKey) return { activated: false, reason: "missing_supabase_config" };
+
+  const headers = buildSupabaseHeaders(serviceKey, true);
+  const patchRes = await fetch(
+    `${supabaseUrl}/rest/v1/assinaturas_pagamentos?id=eq.${encodeURIComponent(faturaId)}&status=eq.pendente`,
+    {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({
+        status: "pago",
+        mp_payment_id: mpPaymentId ? String(mpPaymentId) : undefined,
+        mp_status: mpStatus ? String(mpStatus) : "approved",
+        pago_em: new Date().toISOString()
+      })
+    }
+  );
+
+  if (!patchRes.ok) {
+    return { activated: false, reason: `invoice_patch_${patchRes.status}` };
+  }
+
+  const updatedFaturas = await patchRes.json();
+  if (!Array.isArray(updatedFaturas) || updatedFaturas.length === 0) {
+    return { activated: false, alreadyPaid: true };
+  }
+
+  const fatura = updatedFaturas[0];
+  const lojaRes = await fetch(
+    `${supabaseUrl}/rest/v1/lojas?id=eq.${encodeURIComponent(fatura.loja_id)}&select=id,assinatura_valida_ate&limit=1`,
+    { headers: buildSupabaseHeaders(serviceKey, false) }
+  );
+  const lojaRows = lojaRes.ok ? await lojaRes.json() : [];
+  const loja = Array.isArray(lojaRows) ? lojaRows[0] : null;
+  if (!loja) return { activated: false, reason: "loja_not_found" };
+
+  const today = getTodaySaoPauloIso();
+  const currentValid = loja.assinatura_valida_ate ? String(loja.assinatura_valida_ate).slice(0, 10) : "";
+  const baseDate = currentValid && currentValid > today ? currentValid : today;
+  const nextValidUntil = addDaysToIsoDate(baseDate, fatura.dias_ciclo || 30);
+
+  const lojaPatch = await fetch(
+    `${supabaseUrl}/rest/v1/lojas?id=eq.${encodeURIComponent(loja.id)}`,
+    {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({
+        ativo: true,
+        plano: fatura.plano_codigo,
+        status_assinatura: "ativa",
+        assinatura_valida_ate: nextValidUntil
+      })
+    }
+  );
+
+  if (!lojaPatch.ok) {
+    return { activated: false, reason: `loja_patch_${lojaPatch.status}` };
+  }
+
+  return {
+    activated: true,
+    loja_id: loja.id,
+    plano: fatura.plano_codigo,
+    assinatura_valida_ate: nextValidUntil
+  };
+}
+
 module.exports = {
   getPlatformConfig,
   cleanEnv,
   normalizeMpToken,
+  getCleanSaasMpToken,
+  getTodaySaoPauloIso,
+  addDaysToIsoDate,
   isValidUuid,
   getSupabaseConfig,
   buildSupabaseHeaders,
@@ -604,5 +701,6 @@ module.exports = {
   buildTenantNtfyPayload,
   sendTenantNtfyPush,
   markTenantOrderPaidAndDecrementStock,
-  verifyMpWebhookSignature
+  verifyMpWebhookSignature,
+  activateSaasInvoiceAndExtendStore
 };

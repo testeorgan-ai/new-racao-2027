@@ -30,8 +30,11 @@
   let products = [];
   let categories = [];
   let orders = [];
+  let saasPlans = [];
+  let storeInvoices = [];
   let editorVariations = [];
   let isRegisterMode = false;
+  let pendingOnboardingRedirect = false;
 
   const dom = {};
 
@@ -68,7 +71,16 @@
       "btnLogout",
       "saasGlobalNoticeBanner",
       "saasGlobalNoticeText",
+      "subscriptionAlertBanner",
+      "subscriptionAlertText",
+      "btnGoToPlansTab",
       "storePublicUrlPreview",
+      "btnCopyStoreUrl",
+      "tabAssinatura",
+      "currentPlanSummaryCard",
+      "plansGridContainer",
+      "invoicesHistoryList",
+      "domainPlanHint",
       "btnCopyStoreUrl",
       "formTitle",
       "productForm",
@@ -297,7 +309,7 @@
     populateLojaSettingsForm();
     resetProductForm();
 
-    await Promise.all([loadCategories(), loadProducts(), loadOrders()]);
+    await Promise.all([loadCategories(), loadProducts(), loadOrders(), loadSubscriptionData()]);
   }
 
   async function handleOnboardingSubmit(e) {
@@ -346,8 +358,15 @@
         }))
       );
 
-      showToast("Loja criada com sucesso!", `Sua vitrine já está ativa em ?loja=${createdLoja.slug}`, "success");
+      pendingOnboardingRedirect = true;
+      showToast(
+        "Loja cadastrada!",
+        "Agora escolha um plano abaixo para liberar sua vitrine ao público.",
+        "info",
+        6500
+      );
       await loadOwnerStoresAndEnter();
+      switchAdminTab("assinatura");
     } catch (err) {
       showToast("Erro ao criar loja", err.message || "Verifique se o slug já está em uso.", "error");
     } finally {
@@ -725,6 +744,18 @@
     if (dom.btnSaveProduct) dom.btnSaveProduct.disabled = true;
 
     try {
+      const editIdCheck = String(dom.prodId?.value || "").trim();
+      const activePlan = getActivePlanInfo();
+      if (!editIdCheck && activePlan?.limite_produtos && products.length >= activePlan.limite_produtos) {
+        showToast(
+          "Limite do plano atingido",
+          `Seu plano atual permite até ${activePlan.limite_produtos} produtos. Faça upgrade para o Plano Pro.`,
+          "warning"
+        );
+        switchAdminTab("assinatura");
+        return;
+      }
+
       let imageUrl = String(dom.prodImageUrl?.value || "").trim();
       const file = dom.prodImageFile?.files?.[0];
       if (file) {
@@ -1011,6 +1042,11 @@
         .split(":")[0]
         .replace(/^www\./i, "");
 
+      const activePlan = getActivePlanInfo();
+      if (rawDomain && activePlan && !activePlan.permite_dominio_proprio) {
+        throw new Error("Domínio próprio está disponível a partir do Plano Pro.");
+      }
+
       if (rawDomain && !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(rawDomain)) {
         throw new Error("Informe um domínio próprio válido (ex: sualoja.com.br).");
       }
@@ -1101,16 +1137,22 @@
     // Abas
     document.querySelectorAll(".admin-tab-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const target = btn.getAttribute("data-tab");
-        document.querySelectorAll(".admin-tab-btn").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-
-        dom.tabProdutos?.classList.toggle("hidden", target !== "produtos");
-        document.getElementById("tabProdutos")?.classList.toggle("hidden", target !== "produtos");
-        document.getElementById("tabCategorias")?.classList.toggle("hidden", target !== "categorias");
-        document.getElementById("tabPedidos")?.classList.toggle("hidden", target !== "pedidos");
-        document.getElementById("tabLojaConfig")?.classList.toggle("hidden", target !== "lojaConfig");
+        switchAdminTab(btn.getAttribute("data-tab") || "produtos");
       });
+    });
+
+    dom.btnGoToPlansTab?.addEventListener("click", () => switchAdminTab("assinatura"));
+
+    dom.plansGridContainer?.addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-subscribe-plan]");
+      if (!btn || !currentLoja) return;
+      await startSaasPlanCheckout(btn.getAttribute("data-subscribe-plan"), btn);
+    });
+
+    dom.invoicesHistoryList?.addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-verify-invoice]");
+      if (!btn || !currentLoja) return;
+      await verifyInvoicePayment(btn.getAttribute("data-verify-invoice"), "", btn);
     });
 
     // Produtos e Variações
@@ -1269,6 +1311,299 @@
     dom.lojaSettingsForm?.addEventListener("submit", handleSaveLojaSettings);
   }
 
+  // --------------------------------------------------------------------------
+  // PLANOS DE ASSINATURA, LIMITES E CHECKOUT SAAS (MERCADO PAGO)
+  // --------------------------------------------------------------------------
+
+  function switchAdminTab(target) {
+    document.querySelectorAll(".admin-tab-btn").forEach((b) => {
+      b.classList.toggle("active", b.getAttribute("data-tab") === target);
+    });
+    document.getElementById("tabProdutos")?.classList.toggle("hidden", target !== "produtos");
+    document.getElementById("tabCategorias")?.classList.toggle("hidden", target !== "categorias");
+    document.getElementById("tabPedidos")?.classList.toggle("hidden", target !== "pedidos");
+    document.getElementById("tabLojaConfig")?.classList.toggle("hidden", target !== "lojaConfig");
+    document.getElementById("tabAssinatura")?.classList.toggle("hidden", target !== "assinatura");
+  }
+
+  function getTodaySaoPauloIsoClient() {
+    try {
+      return new Intl.DateTimeFormat("en-CA", {
+        timeZone: "America/Sao_Paulo",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit"
+      }).format(new Date());
+    } catch (_) {
+      return new Date().toISOString().slice(0, 10);
+    }
+  }
+
+  function getActivePlanInfo() {
+    const code = currentLoja?.plano || "basico";
+    return saasPlans.find((p) => p.codigo === code) || null;
+  }
+
+  function isStoreSubscriptionUnlocked() {
+    if (!currentLoja) return false;
+    if (currentLoja.ativo !== true) return false;
+    if (!currentLoja.assinatura_valida_ate) return true;
+    return String(currentLoja.assinatura_valida_ate).slice(0, 10) >= getTodaySaoPauloIsoClient();
+  }
+
+  async function loadSubscriptionData() {
+    const client = window.supabaseClient;
+    if (!client || !currentLoja) return;
+
+    try {
+      const [plansRes, invRes] = await Promise.all([
+        client.from("planos_saas").select("*").eq("ativo", true).order("ordem", { ascending: true }),
+        client
+          .from("assinaturas_pagamentos")
+          .select("*")
+          .eq("loja_id", currentLoja.id)
+          .order("created_at", { ascending: false })
+          .limit(20)
+      ]);
+
+      saasPlans = Array.isArray(plansRes.data) ? plansRes.data : [];
+      storeInvoices = Array.isArray(invRes.data) ? invRes.data : [];
+    } catch (_) {
+      saasPlans = [];
+      storeInvoices = [];
+    }
+
+    renderSubscriptionBannerAndPlans();
+    applyPlanFeatureLocks();
+  }
+
+  function applyPlanFeatureLocks() {
+    const activePlan = getActivePlanInfo();
+    const canDomain = !activePlan || activePlan.permite_dominio_proprio === true;
+    if (dom.cfgDominioCustomizado) {
+      dom.cfgDominioCustomizado.disabled = !canDomain;
+    }
+    if (dom.domainPlanHint) {
+      dom.domainPlanHint.textContent = canDomain
+        ? "Opcional. Após adicionar o domínio na Vercel e apontar o DNS, a vitrine abrirá direto neste endereço sem precisar de ?loja=."
+        : "Domínio próprio disponível a partir do Plano Pro. Faça upgrade na aba Meu Plano & Assinatura.";
+    }
+  }
+
+  function renderSubscriptionBannerAndPlans() {
+    if (!currentLoja) return;
+    const unlocked = isStoreSubscriptionUnlocked();
+    const today = getTodaySaoPauloIsoClient();
+    const validUntil = currentLoja.assinatura_valida_ate
+      ? String(currentLoja.assinatura_valida_ate).slice(0, 10)
+      : "";
+    const isExpired = Boolean(validUntil && validUntil < today);
+
+    if (dom.subscriptionAlertBanner && dom.subscriptionAlertText && dom.btnGoToPlansTab) {
+      dom.subscriptionAlertBanner.classList.remove("hidden", "is-warning", "is-danger", "is-active");
+      if (!currentLoja.ativo && currentLoja.status_assinatura === "suspensa") {
+        dom.subscriptionAlertBanner.classList.add("is-danger");
+        dom.subscriptionAlertText.textContent =
+          "Loja suspensa pelo administrador da plataforma. Renove um plano ou contate o suporte.";
+        dom.btnGoToPlansTab.classList.remove("hidden");
+      } else if (!unlocked || isExpired) {
+        dom.subscriptionAlertBanner.classList.add("is-warning");
+        dom.subscriptionAlertText.textContent = isExpired
+          ? `Sua assinatura venceu em ${validUntil}. Renove agora para reativar sua vitrine para clientes.`
+          : "Sua loja ainda aguarda a primeira assinatura. Escolha um plano e pague via Pix ou Cartão para liberar sua vitrine na hora!";
+        dom.btnGoToPlansTab.classList.remove("hidden");
+      } else {
+        dom.subscriptionAlertBanner.classList.add("is-active");
+        dom.subscriptionAlertText.textContent = validUntil
+          ? `Assinatura ativa (${String(currentLoja.plano || "basico").toUpperCase()}) • Vitrine liberada até ${validUntil}.`
+          : `Loja ativa (${String(currentLoja.plano || "basico").toUpperCase()}) • Vitrine liberada.`;
+        dom.btnGoToPlansTab.classList.add("hidden");
+      }
+    }
+
+    if (dom.currentPlanSummaryCard) {
+      const planInfo = getActivePlanInfo();
+      const limitTxt = planInfo?.limite_produtos ? `${planInfo.limite_produtos} produtos` : "Produtos ilimitados";
+      dom.currentPlanSummaryCard.innerHTML = `
+        <div class="sa-store-card" style="margin-bottom:12px;">
+          <div class="sa-store-top">
+            <div>
+              <strong>Plano atual:</strong> ${escapeHTML(planInfo?.nome || String(currentLoja.plano || "basico").toUpperCase())}
+              <div style="font-size:0.84rem;color:var(--text-muted);margin-top:4px;">
+                Status: <strong>${unlocked ? "Vitrine Liberada ✓" : "Aguardando Pagamento / Renovação"}</strong>
+                ${validUntil ? ` • Válido até: <strong>${escapeHTML(validUntil)}</strong>` : ""}
+                • Limite: <strong>${escapeHTML(limitTxt)}</strong>
+              </div>
+            </div>
+            <span class="badge ${unlocked ? "badge-pago" : "badge-pendente"}">${unlocked ? "ATIVO" : "PENDENTE"}</span>
+          </div>
+        </div>`;
+    }
+
+    if (dom.plansGridContainer) {
+      if (saasPlans.length === 0) {
+        dom.plansGridContainer.innerHTML = `<p class="results-subtitle">Nenhum plano disponível no momento.</p>`;
+      } else {
+        dom.plansGridContainer.innerHTML = saasPlans
+          .map((p) => {
+            const beneficios = Array.isArray(p.beneficios) ? p.beneficios : [];
+            const isCurrent = unlocked && currentLoja.plano === p.codigo;
+            return `
+              <div class="plan-card ${p.destaque ? "is-featured" : ""}">
+                <div>
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                    <h3>${escapeHTML(p.nome)}</h3>
+                    ${p.destaque ? `<span class="badge badge-pago">Recomendado</span>` : ""}
+                  </div>
+                  <p style="font-size:0.84rem;color:var(--text-muted);margin-top:4px;">${escapeHTML(p.descricao || "")}</p>
+                </div>
+                <div class="plan-price">${formatBRL(p.preco_mensal)} <span>/ ${p.dias_ciclo || 30} dias</span></div>
+                <ul class="plan-features-list">
+                  ${beneficios.map((b) => `<li>${escapeHTML(b)}</li>`).join("")}
+                </ul>
+                <button type="button" class="btn btn-primary btn-full" data-subscribe-plan="${escapeHTML(p.codigo)}">
+                  ${isCurrent ? "Renovar +30 dias (Pix / Cartão)" : "Assinar Agora (Pix / Cartão)"}
+                </button>
+              </div>`;
+          })
+          .join("");
+      }
+    }
+
+    if (dom.invoicesHistoryList) {
+      if (storeInvoices.length === 0) {
+        dom.invoicesHistoryList.innerHTML = `<p class="results-subtitle">Nenhuma fatura gerada até o momento.</p>`;
+      } else {
+        dom.invoicesHistoryList.innerHTML = storeInvoices
+          .map(
+            (f) => `
+            <div class="invoice-row">
+              <div>
+                <strong>${escapeHTML(f.plano_nome)}</strong> — ${formatBRL(f.valor)}
+                <div style="font-size:0.78rem;color:var(--text-muted);">
+                  ${new Date(f.created_at).toLocaleString("pt-BR")}
+                </div>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <span class="badge ${f.status === "pago" ? "badge-pago" : f.status === "pendente" ? "badge-pendente" : "badge-cancelado"}">${escapeHTML(String(f.status || "").toUpperCase())}</span>
+                ${
+                  f.status === "pendente"
+                    ? `<button type="button" class="btn btn-outline btn-sm" data-verify-invoice="${escapeHTML(f.id)}">↻ Verificar Pagamento</button>`
+                    : ""
+                }
+                ${
+                  f.status === "pendente" && f.checkout_url
+                    ? `<a href="${escapeHTML(f.checkout_url)}" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm">Pagar</a>`
+                    : ""
+                }
+              </div>
+            </div>`
+          )
+          .join("");
+      }
+    }
+  }
+
+  async function startSaasPlanCheckout(planoCodigo, btnEl) {
+    if (!currentLoja || !currentSession?.access_token) return;
+    const origText = btnEl?.textContent || "Assinar";
+    if (btnEl) {
+      btnEl.disabled = true;
+      btnEl.textContent = "Abrindo Mercado Pago...";
+    }
+
+    try {
+      const res = await fetchJSON(
+        "/api/saas-checkout",
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${currentSession.access_token}`,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            loja_id: currentLoja.id,
+            plano_codigo: planoCodigo
+          })
+        },
+        20000
+      );
+
+      if (res?.checkout_url) {
+        window.location.href = res.checkout_url;
+      } else {
+        throw new Error("Mercado Pago não retornou o link de pagamento.");
+      }
+    } catch (err) {
+      showToast("Erro ao iniciar assinatura", err.message, "error");
+      if (btnEl) {
+        btnEl.disabled = false;
+        btnEl.textContent = origText;
+      }
+    }
+  }
+
+  async function verifyInvoicePayment(faturaId, paymentId = "", btnEl = null) {
+    if (!currentLoja || !currentSession?.access_token || !faturaId) return;
+    if (btnEl) btnEl.disabled = true;
+
+    try {
+      const res = await fetchJSON(
+        `/api/saas-checkout?loja_id=${encodeURIComponent(currentLoja.id)}&fatura_id=${encodeURIComponent(faturaId)}&payment_id=${encodeURIComponent(paymentId)}`,
+        {
+          method: "GET",
+          headers: { Authorization: `Bearer ${currentSession.access_token}` }
+        },
+        15000
+      );
+
+      if (res?.status === "pago") {
+        showToast("Assinatura confirmada!", "Sua vitrine já está liberada para seus clientes.", "success");
+        await loadOwnerStoresAndEnter();
+      } else {
+        showToast("Pagamento ainda pendente", "Assim que o Mercado Pago aprovar o Pix/Cartão, a loja libera automaticamente.", "info");
+        await loadSubscriptionData();
+      }
+    } catch (err) {
+      showToast("Erro ao verificar fatura", err.message, "error");
+    } finally {
+      if (btnEl) btnEl.disabled = false;
+    }
+  }
+
+  async function handleSubscriptionReturnFromMp() {
+    try {
+      const url = new URL(window.location.href);
+      const statusParam = url.searchParams.get("assinatura");
+      const faturaId = url.searchParams.get("fatura");
+      const paymentId = url.searchParams.get("payment_id") || url.searchParams.get("collection_id") || "";
+
+      if (!statusParam || !faturaId) return;
+
+      switchAdminTab("assinatura");
+      if (statusParam === "sucesso" || statusParam === "pendente") {
+        await verifyInvoicePayment(faturaId, paymentId);
+      } else {
+        showToast("Pagamento não concluído", "Você pode tentar novamente escolhendo um plano abaixo.", "warning");
+      }
+
+      url.searchParams.delete("assinatura");
+      url.searchParams.delete("fatura");
+      url.searchParams.delete("payment_id");
+      url.searchParams.delete("collection_id");
+      url.searchParams.delete("collection_status");
+      url.searchParams.delete("status");
+      url.searchParams.delete("external_reference");
+      url.searchParams.delete("payment_type");
+      url.searchParams.delete("merchant_order_id");
+      url.searchParams.delete("preference_id");
+      url.searchParams.delete("site_id");
+      url.searchParams.delete("processing_mode");
+      url.searchParams.delete("merchant_account_id");
+      window.history.replaceState({}, "", url.toString());
+    } catch (_) {}
+  }
+
   async function loadSaasGlobalConfig() {
     const client = window.supabaseClient;
     if (!client) return;
@@ -1329,6 +1664,11 @@
     if (sessionRes?.data?.session) {
       currentSession = sessionRes.data.session;
       await loadOwnerStoresAndEnter();
+      await handleSubscriptionReturnFromMp();
+      if (pendingOnboardingRedirect) {
+        pendingOnboardingRedirect = false;
+        switchAdminTab("assinatura");
+      }
     } else {
       showAuthScreen();
     }

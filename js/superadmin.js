@@ -34,6 +34,9 @@
       "btnSaLogout",
       "saKpiGrid",
       "saTabLojas",
+      "saTabPlanos",
+      "saPlansEditorList",
+      "saInvoicesList",
       "saTabPedidos",
       "saTabConfig",
       "saSearchStore",
@@ -131,6 +134,8 @@
       showDashboardScreen();
       renderKPIs();
       renderStoresList();
+      renderPlansEditor();
+      renderInvoicesList();
       populateOrdersFilter();
       renderGlobalOrders();
       populateSaasConfigForm();
@@ -171,6 +176,11 @@
         label: "GMV (30 dias)",
         value: formatBRL(k.gmv30d || 0),
         sub: `Acumulado: ${formatBRL(k.gmvTotal || 0)}`
+      },
+      {
+        label: "Receita SaaS (30 dias)",
+        value: formatBRL(k.receitaSaas30d || 0),
+        sub: `Total assinaturas: ${formatBRL(k.receitaSaasTotal || 0)}`
       },
       {
         label: "Vencidas",
@@ -261,6 +271,7 @@
 
             <div class="sa-store-actions">
               <button type="button" class="btn btn-outline btn-sm" data-sa-edit="${escapeHTML(l.id)}">✏️ Editar Tudo</button>
+              <button type="button" class="btn btn-primary btn-sm" data-sa-extend="${escapeHTML(l.id)}">✅ +30 dias</button>
               <button type="button" class="btn ${l.ativo ? "btn-danger" : "btn-primary"} btn-sm" data-sa-toggle="ativo" data-sa-id="${escapeHTML(l.id)}" data-sa-next="${!l.ativo}">
                 ${l.ativo ? "⏸ Suspender Loja" : "▶ Reativar Loja"}
               </button>
@@ -273,6 +284,100 @@
             </div>
           </div>`;
       })
+      .join("");
+  }
+
+  function renderPlansEditor() {
+    if (!dom.saPlansEditorList) return;
+    const planos = overviewData.planos || [];
+    if (planos.length === 0) {
+      dom.saPlansEditorList.innerHTML = `<p class="results-subtitle">Execute <code>supabase/migration-saas-billing.sql</code> no Supabase para gerenciar os planos.</p>`;
+      return;
+    }
+
+    dom.saPlansEditorList.innerHTML = planos
+      .map(
+        (p) => `
+        <form class="sa-store-card" data-plan-form="${escapeHTML(p.codigo)}">
+          <div class="sa-store-top">
+            <div class="sa-store-title-row">
+              <h3>${escapeHTML(p.nome)}</h3>
+              <span class="badge badge-em_preparo">Código: ${escapeHTML(p.codigo)}</span>
+            </div>
+            <label class="checkbox-row">
+              <input type="checkbox" name="ativo" ${p.ativo ? "checked" : ""} />
+              <span>Plano visível</span>
+            </label>
+          </div>
+          <div class="form-grid-3">
+            <div class="form-group">
+              <label>Nome do Plano</label>
+              <input type="text" name="nome" value="${escapeHTML(p.nome)}" required />
+            </div>
+            <div class="form-group">
+              <label>Preço (R$)</label>
+              <input type="number" step="0.01" min="1" name="preco_mensal" value="${p.preco_mensal}" required />
+            </div>
+            <div class="form-group">
+              <label>Ciclo (dias)</label>
+              <input type="number" min="1" name="dias_ciclo" value="${p.dias_ciclo || 30}" required />
+            </div>
+          </div>
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label>Limite de Produtos (vazio = ilimitado)</label>
+              <input type="number" min="1" name="limite_produtos" value="${p.limite_produtos ?? ""}" placeholder="Ilimitado" />
+            </div>
+            <div class="form-group">
+              <label>Descrição</label>
+              <input type="text" name="descricao" value="${escapeHTML(p.descricao || "")}" />
+            </div>
+          </div>
+          <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;justify-content:space-between;">
+            <div style="display:flex;gap:16px;flex-wrap:wrap;">
+              <label class="checkbox-row">
+                <input type="checkbox" name="permite_dominio_proprio" ${p.permite_dominio_proprio ? "checked" : ""} />
+                <span>Permite Domínio Próprio</span>
+              </label>
+              <label class="checkbox-row">
+                <input type="checkbox" name="destaque" ${p.destaque ? "checked" : ""} />
+                <span>Plano Recomendado</span>
+              </label>
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm">💾 Salvar Plano</button>
+          </div>
+        </form>`
+      )
+      .join("");
+  }
+
+  function renderInvoicesList() {
+    if (!dom.saInvoicesList) return;
+    const faturas = overviewData.faturas || [];
+    if (faturas.length === 0) {
+      dom.saInvoicesList.innerHTML = `<p class="results-subtitle">Nenhuma fatura de assinatura gerada ainda.</p>`;
+      return;
+    }
+
+    dom.saInvoicesList.innerHTML = faturas
+      .map(
+        (f) => `
+        <div class="admin-order-card">
+          <div class="order-top">
+            <div>
+              <strong>${escapeHTML(f.loja_nome)}</strong> • ${escapeHTML(f.plano_nome)} (${f.dias_ciclo} dias)
+              <div style="font-size:0.78rem;color:var(--text-muted);margin-top:2px;">
+                Criada em ${new Date(f.created_at).toLocaleString("pt-BR")}
+                ${f.mp_payment_id ? ` • MP #${escapeHTML(f.mp_payment_id)}` : ""}
+              </div>
+            </div>
+            <div style="text-align:right;">
+              <span class="badge ${f.status === "pago" ? "badge-pago" : f.status === "pendente" ? "badge-pendente" : "badge-cancelado"}">${escapeHTML(String(f.status || "").toUpperCase())}</span>
+              <div style="font-weight:800;margin-top:4px;">${formatBRL(f.valor)}</div>
+            </div>
+          </div>
+        </div>`
+      )
       .join("");
   }
 
@@ -394,6 +499,7 @@
         document.querySelectorAll("[data-sa-tab]").forEach((b) => b.classList.remove("active"));
         btn.classList.add("active");
         dom.saTabLojas?.classList.toggle("hidden", target !== "lojas");
+        dom.saTabPlanos?.classList.toggle("hidden", target !== "planos");
         dom.saTabPedidos?.classList.toggle("hidden", target !== "pedidos");
         dom.saTabConfig?.classList.toggle("hidden", target !== "config");
       });
@@ -405,6 +511,19 @@
     dom.saOrdersStoreFilter?.addEventListener("change", renderGlobalOrders);
 
     dom.saStoresList?.addEventListener("click", async (e) => {
+      const extendBtn = e.target.closest("[data-sa-extend]");
+      if (extendBtn) {
+        const lojaId = extendBtn.getAttribute("data-sa-extend");
+        try {
+          const r = await apiRequest("POST", { action: "manual_extend_subscription", loja_id: lojaId, dias: 30 });
+          showToast("Assinatura estendida!", `Ativa até ${r.assinatura_valida_ate}`, "success");
+          await loadOverview();
+        } catch (err) {
+          showToast("Erro ao estender", err.message, "error");
+        }
+        return;
+      }
+
       const editBtn = e.target.closest("[data-sa-edit]");
       if (editBtn) {
         openEditModal(editBtn.getAttribute("data-sa-edit"));
@@ -558,6 +677,32 @@
         showToast("Erro ao salvar configuração", err.message, "error");
       } finally {
         if (dom.btnSaveSaConfig) dom.btnSaveSaConfig.disabled = false;
+      }
+    });
+
+    dom.saPlansEditorList?.addEventListener("submit", async (e) => {
+      const form = e.target.closest("[data-plan-form]");
+      if (!form) return;
+      e.preventDefault();
+      const codigo = form.getAttribute("data-plan-form");
+      const fd = new FormData(form);
+      try {
+        await apiRequest("POST", {
+          action: "update_plan",
+          codigo,
+          nome: fd.get("nome"),
+          descricao: fd.get("descricao"),
+          preco_mensal: fd.get("preco_mensal"),
+          dias_ciclo: fd.get("dias_ciclo"),
+          limite_produtos: fd.get("limite_produtos"),
+          permite_dominio_proprio: form.querySelector('[name="permite_dominio_proprio"]')?.checked,
+          destaque: form.querySelector('[name="destaque"]')?.checked,
+          ativo: form.querySelector('[name="ativo"]')?.checked
+        });
+        showToast("Plano atualizado!", codigo.toUpperCase(), "success");
+        await loadOverview();
+      } catch (err) {
+        showToast("Erro ao atualizar plano", err.message, "error");
       }
     });
   }
