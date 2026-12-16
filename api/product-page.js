@@ -7,6 +7,7 @@ const {
   isValidUuid,
   getSupabaseConfig,
   buildSupabaseHeaders,
+  getRequestOrigin,
   getSafeBaseUrl,
   formatBRL,
   isSafeImageUrl,
@@ -91,7 +92,7 @@ module.exports = async (req, res) => {
     }
 
     const lojaRes = await fetch(
-      `${supabaseUrl}/rest/v1/lojas_publicas?id=eq.${encodeURIComponent(product.loja_id)}&ativo=eq.true&select=id,slug,nome,slogan,logo_url&limit=1`,
+      `${supabaseUrl}/rest/v1/lojas_publicas?id=eq.${encodeURIComponent(product.loja_id)}&ativo=eq.true&select=id,slug,dominio_customizado,nome,slogan,logo_url&limit=1`,
       {
         method: "GET",
         headers: buildSupabaseHeaders(apiKey, false)
@@ -103,9 +104,12 @@ module.exports = async (req, res) => {
       return sendFallbackHtml(res, html);
     }
 
-    const origin = getSafeBaseUrl(req) || "https://localhost";
+    const origin = getRequestOrigin(req) || getSafeBaseUrl(req) || "https://localhost";
     const storeName = String(loja.nome || "Casa de Ração").trim();
-    const productUrl = `${origin}/p/${encodeURIComponent(product.id)}?loja=${encodeURIComponent(loja.slug)}`;
+    const customDomain = String(loja.dominio_customizado || "").trim().toLowerCase();
+    const productUrl = customDomain
+      ? `https://${customDomain}/p/${encodeURIComponent(product.id)}`
+      : `${origin}/p/${encodeURIComponent(product.id)}?loja=${encodeURIComponent(loja.slug)}`;
     const imageUrl = isSafeImageUrl(product.imagem_url)
       ? product.imagem_url.trim()
       : isSafeImageUrl(loja.logo_url)

@@ -106,6 +106,7 @@
       "lojaSettingsForm",
       "cfgLojaNome",
       "cfgLojaSlug",
+      "cfgDominioCustomizado",
       "cfgLojaSlogan",
       "cfgLojaWhatsapp",
       "cfgLojaInstagram",
@@ -276,7 +277,9 @@
     if (dom.adminActiveStoreName) dom.adminActiveStoreName.textContent = currentLoja.nome;
     if (dom.adminUserEmail) dom.adminUserEmail.textContent = currentSession?.user?.email || "";
 
-    const publicUrl = `${window.location.origin}/?loja=${encodeURIComponent(currentLoja.slug)}`;
+    const publicUrl = currentLoja.dominio_customizado
+      ? `https://${currentLoja.dominio_customizado}`
+      : `${window.location.origin}/?loja=${encodeURIComponent(currentLoja.slug)}`;
     if (dom.storePublicUrlPreview) dom.storePublicUrlPreview.textContent = publicUrl;
     if (dom.btnViewStore) dom.btnViewStore.href = `/?loja=${encodeURIComponent(currentLoja.slug)}`;
 
@@ -940,6 +943,7 @@
 
     if (dom.cfgLojaNome) dom.cfgLojaNome.value = l.nome || "";
     if (dom.cfgLojaSlug) dom.cfgLojaSlug.value = l.slug || "";
+    if (dom.cfgDominioCustomizado) dom.cfgDominioCustomizado.value = l.dominio_customizado || "";
     if (dom.cfgLojaSlogan) dom.cfgLojaSlogan.value = l.slogan || "";
     if (dom.cfgLojaWhatsapp) dom.cfgLojaWhatsapp.value = l.whatsapp || "";
     if (dom.cfgLojaInstagram) dom.cfgLojaInstagram.value = l.instagram || "";
@@ -996,9 +1000,22 @@
         throw new Error("O slug da URL não pode ficar vazio.");
       }
 
+      const rawDomain = String(dom.cfgDominioCustomizado?.value || "")
+        .trim()
+        .toLowerCase()
+        .replace(/^https?:\/\//i, "")
+        .split("/")[0]
+        .split(":")[0]
+        .replace(/^www\./i, "");
+
+      if (rawDomain && !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(rawDomain)) {
+        throw new Error("Informe um domínio próprio válido (ex: sualoja.com.br).");
+      }
+
       const payload = {
         nome: String(dom.cfgLojaNome?.value || "").trim(),
         slug: nextSlug,
+        dominio_customizado: rawDomain || null,
         slogan: String(dom.cfgLojaSlogan?.value || "").trim(),
         whatsapp: String(dom.cfgLojaWhatsapp?.value || "").trim(),
         instagram: String(dom.cfgLojaInstagram?.value || "").trim(),

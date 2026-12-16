@@ -1,9 +1,11 @@
 // ============================================================================
-// SERVERLESS: SITEMAP XML MULTI-TENANT (?loja=slug)
+// SERVERLESS: SITEMAP XML MULTI-TENANT (?loja=slug + DOMÍNIO PRÓPRIO)
 // ============================================================================
 const {
   getSupabaseConfig,
   buildSupabaseHeaders,
+  normalizeHostname,
+  getRequestOrigin,
   getSafeBaseUrl
 } = require("./_lib/utils");
 
@@ -21,7 +23,8 @@ module.exports = async (req, res) => {
     return res.status(405).send("Method Not Allowed");
   }
 
-  const origin = getSafeBaseUrl(req) || "https://localhost";
+  const origin = getRequestOrigin(req) || getSafeBaseUrl(req) || "https://localhost";
+  const reqHostname = normalizeHostname(req?.headers?.["x-forwarded-host"] || req?.headers?.host || "");
   const { supabaseUrl, serviceKey, anonKey } = getSupabaseConfig();
   const apiKey = serviceKey || anonKey;
 
@@ -30,7 +33,7 @@ module.exports = async (req, res) => {
   if (supabaseUrl && apiKey) {
     try {
       const [lojasRes, prodRes] = await Promise.all([
-        fetch(`${supabaseUrl}/rest/v1/lojas_publicas?ativo=eq.true&select=id,slug`, {
+        fetch(`${supabaseUrl}/rest/v1/lojas_publicas?ativo=eq.true&select=id,slug,dominio_customizado`, {
           method: "GET",
           headers: buildSupabaseHeaders(apiKey, false)
         }),
@@ -42,21 +45,31 @@ module.exports = async (req, res) => {
 
       const lojas = lojasRes.ok ? await lojasRes.json() : [];
       const produtos = prodRes.ok ? await prodRes.json() : [];
-      const lojaById = new Map((lojas || []).map((l) => [l.id, l.slug]));
 
-      for (const l of lojas || []) {
+      const matchedCustomLoja = reqHostname
+        ? (lojas || []).find((l) => normalizeHostname(l.dominio_customizado) === reqHostname)
+        : null;
+
+      const scopedLojas = matchedCustomLoja ? [matchedCustomLoja] : lojas || [];
+      const lojaMap = new Map(scopedLojas.map((l) => [l.id, l]));
+
+      for (const l of scopedLojas) {
+        const customDomain = normalizeHostname(l.dominio_customizado);
         urls.push({
-          loc: `${origin}/?loja=${encodeURIComponent(l.slug)}`,
+          loc: customDomain ? `https://${customDomain}/` : `${origin}/?loja=${encodeURIComponent(l.slug)}`,
           changefreq: "daily",
           priority: "1.0"
         });
       }
 
       for (const p of produtos || []) {
-        const slug = lojaById.get(p.loja_id);
-        if (!slug) continue;
+        const loja = lojaMap.get(p.loja_id);
+        if (!loja) continue;
+        const customDomain = normalizeHostname(loja.dominio_customizado);
         urls.push({
-          loc: `${origin}/p/${encodeURIComponent(p.id)}?loja=${encodeURIComponent(slug)}`,
+          loc: customDomain
+            ? `https://${customDomain}/p/${encodeURIComponent(p.id)}`
+            : `${origin}/p/${encodeURIComponent(p.id)}?loja=${encodeURIComponent(loja.slug)}`,
           lastmod: p.updated_at ? new Date(p.updated_at).toISOString().split("T")[0] : undefined,
           changefreq: "weekly",
           priority: "0.8"

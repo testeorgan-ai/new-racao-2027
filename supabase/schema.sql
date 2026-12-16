@@ -49,6 +49,7 @@ create table if not exists public.lojas (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null references auth.users(id) on delete cascade,
   slug text not null,
+  dominio_customizado text default null,
   nome text not null,
   slogan text not null default 'Tudo para o bem-estar e nutrição do seu pet',
   whatsapp text not null default '',
@@ -74,11 +75,17 @@ create table if not exists public.lojas (
   created_at timestamptz not null default timezone('utc', now()),
   updated_at timestamptz not null default timezone('utc', now()),
   constraint lojas_slug_unique unique (slug),
-  constraint lojas_slug_format check (slug ~ '^[a-z0-9]+(?:-[a-z0-9]+)*$')
+  constraint lojas_slug_format check (slug ~ '^[a-z0-9]+(?:-[a-z0-9]+)*$'),
+  constraint lojas_dominio_format check (
+    dominio_customizado is null or dominio_customizado ~ '^[a-z0-9.-]+\.[a-z]{2,}$'
+  )
 );
 
 create index if not exists idx_lojas_owner_id on public.lojas(owner_id);
 create index if not exists idx_lojas_slug_ativo on public.lojas(slug, ativo);
+create unique index if not exists idx_lojas_dominio_customizado_unique
+  on public.lojas (lower(trim(dominio_customizado)))
+  where dominio_customizado is not null and trim(dominio_customizado) <> '';
 
 drop trigger if exists trg_lojas_updated_at on public.lojas;
 create trigger trg_lojas_updated_at
@@ -139,6 +146,7 @@ as
 select
   l.id,
   l.slug,
+  l.dominio_customizado,
   l.nome,
   l.slogan,
   l.whatsapp,

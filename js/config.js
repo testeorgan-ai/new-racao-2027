@@ -23,6 +23,12 @@ const PLATFORM_CONFIG = {
   // quando não houver ?loja= na URL, ou defina ex.: "racoes-silva".
   defaultStoreSlug: "",
 
+  // Domínios principais da sua plataforma SaaS (opcional).
+  // localhost, 127.0.0.1 e *.vercel.app já são tratados automaticamente como plataforma.
+  // Se usar um domínio próprio para o SaaS (ex: "app.meusaas.com.br"), liste-o aqui
+  // para que ele continue resolvendo lojas via ?loja=slug.
+  platformHosts: [],
+
   // Valores de fallback visual e operacional caso algum campo da loja esteja vazio
   defaults: {
     corPrimaria: "#16a34a",

@@ -166,6 +166,30 @@ function isValidHostHeader(rawHost) {
   );
 }
 
+function normalizeHostname(raw) {
+  return String(raw || "")
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//i, "")
+    .split("/")[0]
+    .split(":")[0]
+    .replace(/^www\./i, "");
+}
+
+function getRequestOrigin(req) {
+  const rawHost = String(req?.headers?.["x-forwarded-host"] || req?.headers?.host || "")
+    .split(",")[0]
+    .trim()
+    .toLowerCase();
+
+  if (isValidHostHeader(rawHost)) {
+    const proto = rawHost.startsWith("localhost") || rawHost.startsWith("127.0.0.1") ? "http" : "https";
+    return `${proto}://${rawHost}`;
+  }
+
+  return getSafeBaseUrl(req);
+}
+
 function getSafeBaseUrl(req) {
   const configured = cleanEnv(process.env.SITE_URL || process.env.PUBLIC_URL);
   if (configured && /^https?:\/\//i.test(configured)) {
@@ -568,6 +592,8 @@ module.exports = {
   splitFullName,
   isValidCPF,
   generateOrderProtocol,
+  normalizeHostname,
+  getRequestOrigin,
   getSafeBaseUrl,
   getLojaByIdServer,
   calculateTenantLocalShipping,

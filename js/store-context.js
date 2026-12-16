@@ -1,15 +1,16 @@
 // ============================================================================
-// GERENCIADOR DE CONTEXTO MULTI-TENANT (?loja=slug + sessionStorage)
+// GERENCIADOR DE CONTEXTO MULTI-TENANT (?loja=slug + DOMÍNIO PRÓPRIO)
 // ============================================================================
-// Responsável por identificar a loja ativa pela URL, buscar suas informações
-// públicas na view `lojas_publicas` do Supabase, aplicar identidade visual
-// dinâmica (nome, logo, WhatsApp, variáveis CSS --cor-primaria/--cor-secundaria)
-// e garantir isolamento de armazenamento e navegação entre lojas.
+// Responsável por identificar a loja ativa pelo domínio próprio (ex.: racoes.com.br)
+// ou pelo parâmetro ?loja=slug na URL, buscar dados públicos em `lojas_publicas`,
+// aplicar identidade visual dinâmica (--cor-primaria/--cor-secundaria) e manter
+// chaves de armazenamento isoladas por loja_id.
 // ============================================================================
 (function () {
   const SESSION_SLUG_KEY = "multi_store_active_slug";
   const SESSION_LOJA_ID_KEY = "multi_store_active_loja_id";
   let activeStore = null;
+  let resolvedViaCustomDomain = false;
 
   function sanitizeSlug(raw) {
     return String(raw || "")
@@ -18,12 +19,40 @@
       .replace(/[^a-z0-9-]/g, "");
   }
 
-  function getRequestedSlug() {
+  function normalizeHostname(raw) {
+    return String(raw || "")
+      .trim()
+      .toLowerCase()
+      .replace(/^https?:\/\//i, "")
+      .split("/")[0]
+      .split(":")[0]
+      .replace(/^www\./i, "");
+  }
+
+  function isPlatformHost(hostname) {
+    const clean = normalizeHostname(hostname);
+    if (!clean) return true;
+    if (clean === "localhost" || clean === "127.0.0.1" || clean.endsWith(".vercel.app")) {
+      return true;
+    }
+    const configured = Array.isArray(window.PLATFORM_CONFIG?.platformHosts)
+      ? window.PLATFORM_CONFIG.platformHosts.map(normalizeHostname).filter(Boolean)
+      : [];
+    return configured.includes(clean);
+  }
+
+  function getExplicitUrlSlug() {
     try {
       const params = new URLSearchParams(window.location.search);
-      const urlSlug = sanitizeSlug(params.get("loja"));
-      if (urlSlug) return urlSlug;
-    } catch (_) {}
+      return sanitizeSlug(params.get("loja"));
+    } catch (_) {
+      return "";
+    }
+  }
+
+  function getRequestedSlug() {
+    const urlSlug = getExplicitUrlSlug();
+    if (urlSlug) return urlSlug;
 
     try {
       const savedSlug = sanitizeSlug(sessionStorage.getItem(SESSION_SLUG_KEY));
@@ -48,11 +77,17 @@
   }
 
   function appendLojaParam(targetUrl) {
-    const slug = activeStore?.slug || getRequestedSlug();
     const raw = String(targetUrl || "").trim();
-    if (!raw || !slug || raw.startsWith("#") || raw.startsWith("mailto:") || raw.startsWith("tel:")) {
+    if (!raw || raw.startsWith("#") || raw.startsWith("mailto:") || raw.startsWith("tel:")) {
       return raw || "#";
     }
+    if (resolvedViaCustomDomain) {
+      return raw;
+    }
+
+    const slug = activeStore?.slug || getRequestedSlug();
+    if (!slug) return raw;
+
     try {
       const base = window.location.origin;
       const url = new URL(raw, base);
@@ -109,6 +144,7 @@
     return {
       id: row.id,
       slug: String(row.slug || "").trim(),
+      dominio_customizado: normalizeHostname(row.dominio_customizado || ""),
       nome: String(row.nome || "Casa de Ração").trim(),
       slogan: String(row.slogan || defaults.slogan || "").trim(),
       whatsapp: String(row.whatsapp || "").trim(),
@@ -139,8 +175,9 @@
     };
   }
 
-  function activateStoreRow(row) {
+  function activateStoreRow(row, { viaCustomDomain = false } = {}) {
     activeStore = normalizePublicLojaRow(row);
+    resolvedViaCustomDomain = Boolean(viaCustomDomain);
     window.MP_PUBLIC_KEY = activeStore.mp_public_key || "";
 
     try {
@@ -148,10 +185,12 @@
       sessionStorage.setItem(SESSION_LOJA_ID_KEY, activeStore.id);
     } catch (_) {}
 
-    syncUrlWithSlug(activeStore.slug);
+    if (!resolvedViaCustomDomain) {
+      syncUrlWithSlug(activeStore.slug);
+    }
     applyStoreTheme(activeStore);
 
-    return { ok: true, loja: activeStore };
+    return { ok: true, loja: activeStore, viaCustomDomain: resolvedViaCustomDomain };
   }
 
   async function loadActiveStore() {
@@ -164,6 +203,41 @@
       };
     }
 
+    // 1. Tenta resolver primeiro pelo domínio próprio (ex: racoessilva.com.br)
+    const currentHost = normalizeHostname(window.location.hostname);
+    if (!isPlatformHost(currentHost)) {
+      const { data: domainRow, error: domainErr } = await client
+        .from("lojas_publicas")
+        .select("*")
+        .eq("dominio_customizado", currentHost)
+        .eq("ativo", true)
+        .maybeSingle();
+
+      if (domainErr) {
+        return {
+          ok: false,
+          reason: "db_error",
+          slug: "",
+          message: domainErr.message || "Falha ao consultar domínio da loja no servidor."
+        };
+      }
+
+      if (domainRow) {
+        return activateStoreRow(domainRow, { viaCustomDomain: true });
+      }
+
+      if (!getExplicitUrlSlug()) {
+        return {
+          ok: false,
+          reason: "not_found",
+          slug: "",
+          availableStores: [],
+          message: `O domínio "${currentHost}" ainda não está vinculado a nenhuma loja ativa.`
+        };
+      }
+    }
+
+    // 2. Fallback padrão via ?loja=slug ou lista de lojas na plataforma
     const slug = getRequestedSlug();
     if (!slug) {
       const { data: list, error: listErr } = await client
@@ -324,6 +398,8 @@
   window.StoreContext = Object.freeze({
     getRequestedSlug,
     getActiveStore: () => activeStore,
+    isCustomDomain: () => resolvedViaCustomDomain,
+    normalizeHostname,
     getScopedStorageKey,
     appendLojaParam,
     applyStoreTheme,
