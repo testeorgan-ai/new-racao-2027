@@ -340,6 +340,14 @@
                 <span>Permite Domínio Próprio</span>
               </label>
               <label class="checkbox-row">
+                <input type="checkbox" name="permite_mp_online" ${p.permite_mp_online ? "checked" : ""} />
+                <span>Permite Mercado Pago Online</span>
+              </label>
+              <label class="checkbox-row">
+                <input type="checkbox" name="permite_ntfy" ${p.permite_ntfy ? "checked" : ""} />
+                <span>Permite App Notificações (ntfy)</span>
+              </label>
+              <label class="checkbox-row">
                 <input type="checkbox" name="destaque" ${p.destaque ? "checked" : ""} />
                 <span>Plano Recomendado</span>
               </label>
@@ -696,6 +704,8 @@
           dias_ciclo: fd.get("dias_ciclo"),
           limite_produtos: fd.get("limite_produtos"),
           permite_dominio_proprio: form.querySelector('[name="permite_dominio_proprio"]')?.checked,
+          permite_mp_online: form.querySelector('[name="permite_mp_online"]')?.checked,
+          permite_ntfy: form.querySelector('[name="permite_ntfy"]')?.checked,
           destaque: form.querySelector('[name="destaque"]')?.checked,
           ativo: form.querySelector('[name="ativo"]')?.checked
         });

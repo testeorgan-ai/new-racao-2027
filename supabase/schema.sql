@@ -122,7 +122,13 @@ create trigger trg_lojas_enforce_prepaid_insert
 create or replace function public.protect_lojas_saas_fields()
 returns trigger
 language plpgsql
+security definer
+set search_path = public
 as $$
+declare
+  v_permite_dominio boolean := false;
+  v_permite_mp boolean := false;
+  v_permite_ntfy boolean := false;
 begin
   if coalesce(current_setting('request.jwt.claim.role', true), '') = 'authenticated' then
     new.plano := old.plano;
@@ -130,6 +136,28 @@ begin
     new.notas_internas_saas := old.notas_internas_saas;
     new.ativo := old.ativo;
     new.status_assinatura := old.status_assinatura;
+
+    select
+      coalesce(p.permite_dominio_proprio, false),
+      coalesce(p.permite_mp_online, false),
+      coalesce(p.permite_ntfy, false)
+    into v_permite_dominio, v_permite_mp, v_permite_ntfy
+    from public.planos_saas p
+    where p.codigo = old.plano;
+
+    if not coalesce(v_permite_dominio, false) then
+      new.dominio_customizado := old.dominio_customizado;
+    end if;
+
+    if not coalesce(v_permite_mp, false) then
+      new.mp_public_key := old.mp_public_key;
+      new.mp_access_token := old.mp_access_token;
+      new.mp_webhook_secret := old.mp_webhook_secret;
+    end if;
+
+    if not coalesce(v_permite_ntfy, false) then
+      new.ntfy_topic := old.ntfy_topic;
+    end if;
   end if;
   return new;
 end;
@@ -188,6 +216,95 @@ revoke all on function public.is_loja_ativa(uuid) from public;
 grant execute on function public.is_loja_ativa(uuid) to anon, authenticated;
 
 -- ----------------------------------------------------------------------------
+-- 3.5 TABELA DE PLANOS SAAS (CRIADA ANTES DA VIEW lojas_publicas)
+-- ----------------------------------------------------------------------------
+
+create table if not exists public.planos_saas (
+  codigo text primary key check (codigo in ('basico', 'pro', 'enterprise')),
+  nome text not null,
+  descricao text not null default '',
+  preco_mensal numeric(10, 2) not null check (preco_mensal > 0),
+  dias_ciclo integer not null default 30 check (dias_ciclo > 0),
+  limite_produtos integer check (limite_produtos is null or limite_produtos > 0),
+  permite_dominio_proprio boolean not null default false,
+  permite_mp_online boolean not null default false,
+  permite_ntfy boolean not null default false,
+  destaque boolean not null default false,
+  beneficios jsonb not null default '[]'::jsonb,
+  ativo boolean not null default true,
+  ordem integer not null default 0,
+  updated_at timestamptz not null default timezone('utc', now())
+);
+
+insert into public.planos_saas (
+  codigo, nome, descricao, preco_mensal, dias_ciclo, limite_produtos,
+  permite_dominio_proprio, permite_mp_online, permite_ntfy, destaque, beneficios, ativo, ordem
+)
+values
+  (
+    'basico',
+    'Plano Básico',
+    'Ideal para começar sua casa de ração com vitrine online e motoboy.',
+    49.90,
+    30,
+    50,
+    false,
+    false,
+    false,
+    false,
+    '["Até 50 produtos cadastrados", "Link exclusivo (?loja=sua-loja)", "Entrega local via motoboy e retirada grátis", "Pagamento na Entrega (Dinheiro com troco / Maquininha)"]'::jsonb,
+    true,
+    1
+  ),
+  (
+    'pro',
+    'Plano Pro',
+    'Produtos ilimitados, domínio próprio, MP Online e notificações no App.',
+    89.90,
+    30,
+    null,
+    true,
+    true,
+    true,
+    true,
+    '["Produtos ilimitados", "Domínio próprio (sualoja.com.br)", "Mercado Pago Online (Pix e Cartão no site)", "Notificações instantâneas no App (ntfy)"]'::jsonb,
+    true,
+    2
+  ),
+  (
+    'enterprise',
+    'Plano Enterprise',
+    'Para grandes pet shops, redes ou implantação assistida completa.',
+    149.90,
+    30,
+    null,
+    true,
+    true,
+    true,
+    false,
+    '["Tudo do Plano Pro sem limites", "Domínio próprio e Mercado Pago Online", "Notificações instantâneas no App (ntfy)", "Apoio dedicado na configuração de MP e DNS"]'::jsonb,
+    true,
+    3
+  )
+on conflict (codigo) do nothing;
+
+drop trigger if exists trg_planos_saas_updated_at on public.planos_saas;
+create trigger trg_planos_saas_updated_at
+  before update on public.planos_saas
+  for each row execute function public.set_updated_at();
+
+alter table public.planos_saas enable row level security;
+
+grant select on public.planos_saas to anon, authenticated;
+revoke insert, update, delete on public.planos_saas from anon, authenticated;
+
+drop policy if exists "planos_saas_public_select" on public.planos_saas;
+create policy "planos_saas_public_select"
+  on public.planos_saas for select
+  to anon, authenticated
+  using (true);
+
+-- ----------------------------------------------------------------------------
 -- 4. VIEW PÚBLICA DE LOJAS (NUNCA EXPÕE mp_access_token, mp_webhook_secret OU ntfy_topic)
 -- ----------------------------------------------------------------------------
 
@@ -198,7 +315,10 @@ as
 select
   l.id,
   l.slug,
-  l.dominio_customizado,
+  case
+    when coalesce(p.permite_dominio_proprio, false) then l.dominio_customizado
+    else null
+  end as dominio_customizado,
   l.nome,
   l.slogan,
   l.whatsapp,
@@ -214,9 +334,13 @@ select
   l.tempo_estimado_entrega,
   l.aceita_retirada,
   l.aceita_pagamento_na_entrega,
-  l.mp_public_key,
+  case
+    when coalesce(p.permite_mp_online, false) then l.mp_public_key
+    else ''
+  end as mp_public_key,
   (
-    coalesce(length(trim(l.mp_access_token)), 0) > 10
+    coalesce(p.permite_mp_online, false)
+    and coalesce(length(trim(l.mp_access_token)), 0) > 10
     and coalesce(length(trim(l.mp_public_key)), 0) > 10
   ) as aceita_pagamento_online,
   l.aberto,
@@ -224,6 +348,7 @@ select
   l.ativo,
   l.created_at
 from public.lojas l
+left join public.planos_saas p on p.codigo = l.plano
 where l.ativo = true
   and (
     l.assinatura_valida_ate is null
@@ -523,85 +648,8 @@ create policy "saas_config_public_select"
   using (true);
 
 -- ----------------------------------------------------------------------------
--- 9. PLANOS E PAGAMENTOS DE ASSINATURA DO SAAS (PRÉ-PAGO MERCADO PAGO)
+-- 9. PAGAMENTOS DE ASSINATURA DO SAAS (PRÉ-PAGO MERCADO PAGO)
 -- ----------------------------------------------------------------------------
-
-create table if not exists public.planos_saas (
-  codigo text primary key check (codigo in ('basico', 'pro', 'enterprise')),
-  nome text not null,
-  descricao text not null default '',
-  preco_mensal numeric(10, 2) not null check (preco_mensal > 0),
-  dias_ciclo integer not null default 30 check (dias_ciclo > 0),
-  limite_produtos integer check (limite_produtos is null or limite_produtos > 0),
-  permite_dominio_proprio boolean not null default false,
-  destaque boolean not null default false,
-  beneficios jsonb not null default '[]'::jsonb,
-  ativo boolean not null default true,
-  ordem integer not null default 0,
-  updated_at timestamptz not null default timezone('utc', now())
-);
-
-insert into public.planos_saas (
-  codigo, nome, descricao, preco_mensal, dias_ciclo, limite_produtos,
-  permite_dominio_proprio, destaque, beneficios, ativo, ordem
-)
-values
-  (
-    'basico',
-    'Plano Básico',
-    'Ideal para começar sua casa de ração com vitrine online e motoboy.',
-    49.90,
-    30,
-    50,
-    false,
-    false,
-    '["Até 50 produtos cadastrados", "Link exclusivo (?loja=sua-loja)", "Entrega local via motoboy e retirada", "Pix, Cartão MP e Pagamento na entrega"]'::jsonb,
-    true,
-    1
-  ),
-  (
-    'pro',
-    'Plano Pro',
-    'Produtos ilimitados e domínio próprio profissional para sua marca.',
-    89.90,
-    30,
-    null,
-    true,
-    true,
-    '["Produtos ilimitados", "Domínio próprio (sualoja.com.br)", "Variações de peso e granel ilimitadas", "Notificações push via ntfy e suporte prioritário"]'::jsonb,
-    true,
-    2
-  ),
-  (
-    'enterprise',
-    'Plano Enterprise',
-    'Para grandes pet shops, redes ou implantação assistida completa.',
-    149.90,
-    30,
-    null,
-    true,
-    false,
-    '["Tudo do Plano Pro sem limites", "Domínio próprio e acompanhamento dedicado", "Apoio na configuração de Mercado Pago e DNS", "Prioridade máxima em novos recursos"]'::jsonb,
-    true,
-    3
-  )
-on conflict (codigo) do nothing;
-
-drop trigger if exists trg_planos_saas_updated_at on public.planos_saas;
-create trigger trg_planos_saas_updated_at
-  before update on public.planos_saas
-  for each row execute function public.set_updated_at();
-
-alter table public.planos_saas enable row level security;
-
-grant select on public.planos_saas to anon, authenticated;
-revoke insert, update, delete on public.planos_saas from anon, authenticated;
-
-drop policy if exists "planos_saas_public_select" on public.planos_saas;
-create policy "planos_saas_public_select"
-  on public.planos_saas for select
-  to anon, authenticated
-  using (true);
 
 create table if not exists public.assinaturas_pagamentos (
   id uuid primary key default gen_random_uuid(),

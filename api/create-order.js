@@ -67,6 +67,11 @@ module.exports = async (req, res) => {
       return res.status(400).json({ error: "Esta loja não aceita pagamento na entrega." });
     }
     if (formaPagamento === "mp_online") {
+      if (loja.plan_features && loja.plan_features.permite_mp_online === false) {
+        return res.status(403).json({
+          error: "Pagamento online via Mercado Pago está disponível apenas nos planos Pro e Enterprise."
+        });
+      }
       const hasMpCreds =
         normalizeMpToken(loja.mp_access_token).length > 10 &&
         String(loja.mp_public_key || "").trim().length > 10;

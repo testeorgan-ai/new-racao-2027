@@ -108,6 +108,12 @@ module.exports = async (req, res) => {
       return res.status(404).json({ error: "Loja não encontrada ou inativa." });
     }
 
+    if (loja.plan_features && loja.plan_features.permite_mp_online === false) {
+      return res.status(403).json({
+        error: "Pagamento online via Mercado Pago está disponível apenas nos planos Pro e Enterprise."
+      });
+    }
+
     const mpToken = normalizeMpToken(loja.mp_access_token);
     if (mpToken.length < 10) {
       return res.status(400).json({

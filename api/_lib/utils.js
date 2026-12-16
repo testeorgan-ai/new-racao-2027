@@ -242,6 +242,44 @@ function getSafeBaseUrl(req) {
 }
 
 /**
+ * Consulta permissões do plano da loja em public.planos_saas.
+ */
+async function getPlanFeaturesServer(planoCodigo) {
+  const code = String(planoCodigo || "basico").trim().toLowerCase();
+  const defaultIsPaidTier = code === "pro" || code === "enterprise";
+  const fallback = {
+    permite_dominio_proprio: defaultIsPaidTier,
+    permite_mp_online: defaultIsPaidTier,
+    permite_ntfy: defaultIsPaidTier
+  };
+
+  const { supabaseUrl, serviceKey } = getSupabaseConfig();
+  if (!supabaseUrl || !serviceKey) return fallback;
+
+  try {
+    const res = await fetch(
+      `${supabaseUrl}/rest/v1/planos_saas?codigo=eq.${encodeURIComponent(code)}&select=permite_dominio_proprio,permite_mp_online,permite_ntfy&limit=1`,
+      {
+        method: "GET",
+        headers: buildSupabaseHeaders(serviceKey, false)
+      }
+    );
+    if (!res.ok) return fallback;
+    const rows = await res.json();
+    const row = Array.isArray(rows) ? rows[0] : null;
+    if (!row) return fallback;
+
+    return {
+      permite_dominio_proprio: Boolean(row.permite_dominio_proprio),
+      permite_mp_online: Boolean(row.permite_mp_online),
+      permite_ntfy: Boolean(row.permite_ntfy)
+    };
+  } catch (_) {
+    return fallback;
+  }
+}
+
+/**
  * Busca os dados completos da loja (incluindo mp_access_token e mp_webhook_secret)
  * exclusivamente no back-end via SUPABASE_SERVICE_ROLE_KEY.
  */
@@ -268,7 +306,11 @@ async function getLojaByIdServer(lojaId) {
   }
 
   const rows = await res.json();
-  return Array.isArray(rows) && rows.length > 0 ? rows[0] : null;
+  const loja = Array.isArray(rows) && rows.length > 0 ? rows[0] : null;
+  if (!loja) return null;
+
+  loja.plan_features = await getPlanFeaturesServer(loja.plano);
+  return loja;
 }
 
 /**
@@ -495,6 +537,10 @@ function buildTenantNtfyPayload({ loja, pedido, statusOverride }) {
 }
 
 async function sendTenantNtfyPush({ loja, pedido, statusOverride }) {
+  if (loja?.plan_features && loja.plan_features.permite_ntfy === false) {
+    return { sent: false, reason: "plan_disallows_ntfy" };
+  }
+
   const topic = cleanEnv(loja?.ntfy_topic || process.env.NTFY_TOPIC);
   if (!topic) return { sent: false, reason: "no_topic" };
 
@@ -692,6 +738,7 @@ module.exports = {
   normalizeHostname,
   getRequestOrigin,
   getSafeBaseUrl,
+  getPlanFeaturesServer,
   getLojaByIdServer,
   calculateTenantLocalShipping,
   getPedidoByProtocoloServer,

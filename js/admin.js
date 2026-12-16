@@ -81,6 +81,8 @@
       "plansGridContainer",
       "invoicesHistoryList",
       "domainPlanHint",
+      "mpPlanHint",
+      "ntfyPlanHint",
       "btnCopyStoreUrl",
       "formTitle",
       "productForm",
@@ -1043,7 +1045,11 @@
         .replace(/^www\./i, "");
 
       const activePlan = getActivePlanInfo();
-      if (rawDomain && activePlan && !activePlan.permite_dominio_proprio) {
+      const canDomain = !activePlan || activePlan.permite_dominio_proprio === true;
+      const canMpOnline = !activePlan || activePlan.permite_mp_online === true;
+      const canNtfy = !activePlan || activePlan.permite_ntfy === true;
+
+      if (rawDomain && !canDomain) {
         throw new Error("Domínio próprio está disponível a partir do Plano Pro.");
       }
 
@@ -1054,7 +1060,7 @@
       const payload = {
         nome: String(dom.cfgLojaNome?.value || "").trim(),
         slug: nextSlug,
-        dominio_customizado: rawDomain || null,
+        dominio_customizado: canDomain ? (rawDomain || null) : currentLoja.dominio_customizado || null,
         slogan: String(dom.cfgLojaSlogan?.value || "").trim(),
         whatsapp: String(dom.cfgLojaWhatsapp?.value || "").trim(),
         instagram: String(dom.cfgLojaInstagram?.value || "").trim(),
@@ -1069,11 +1075,11 @@
         frete_gratis_acima_de: freeThresholdRaw ? Math.max(0, Number(freeThresholdRaw)) : null,
         aceita_retirada: Boolean(dom.cfgAceitaRetirada?.checked),
         mensagem_fechado: String(dom.cfgMensagemFechado?.value || "").trim(),
-        aceita_pagamento_na_entrega: Boolean(dom.cfgAceitaEntregaPag?.checked),
-        mp_public_key: String(dom.cfgMpPublicKey?.value || "").trim(),
-        mp_access_token: String(dom.cfgMpAccessToken?.value || "").trim(),
-        mp_webhook_secret: String(dom.cfgMpWebhookSecret?.value || "").trim(),
-        ntfy_topic: String(dom.cfgNtfyTopic?.value || "").trim()
+        aceita_pagamento_na_entrega: canMpOnline ? Boolean(dom.cfgAceitaEntregaPag?.checked) : true,
+        mp_public_key: canMpOnline ? String(dom.cfgMpPublicKey?.value || "").trim() : currentLoja.mp_public_key || "",
+        mp_access_token: canMpOnline ? String(dom.cfgMpAccessToken?.value || "").trim() : currentLoja.mp_access_token || "",
+        mp_webhook_secret: canMpOnline ? String(dom.cfgMpWebhookSecret?.value || "").trim() : currentLoja.mp_webhook_secret || "",
+        ntfy_topic: canNtfy ? String(dom.cfgNtfyTopic?.value || "").trim() : currentLoja.ntfy_topic || ""
       };
 
       const { data, error } = await client
@@ -1380,13 +1386,33 @@
   function applyPlanFeatureLocks() {
     const activePlan = getActivePlanInfo();
     const canDomain = !activePlan || activePlan.permite_dominio_proprio === true;
+    const canMpOnline = !activePlan || activePlan.permite_mp_online === true;
+    const canNtfy = !activePlan || activePlan.permite_ntfy === true;
+
     if (dom.cfgDominioCustomizado) {
       dom.cfgDominioCustomizado.disabled = !canDomain;
     }
     if (dom.domainPlanHint) {
       dom.domainPlanHint.textContent = canDomain
         ? "Opcional. Após adicionar o domínio na Vercel e apontar o DNS, a vitrine abrirá direto neste endereço sem precisar de ?loja=."
-        : "Domínio próprio disponível a partir do Plano Pro. Faça upgrade na aba Meu Plano & Assinatura.";
+        : "🔒 Domínio próprio exclusivo dos planos Pro e Enterprise. Faça upgrade na aba Meu Plano & Assinatura.";
+    }
+
+    if (dom.cfgMpPublicKey) dom.cfgMpPublicKey.disabled = !canMpOnline;
+    if (dom.cfgMpAccessToken) dom.cfgMpAccessToken.disabled = !canMpOnline;
+    if (dom.cfgMpWebhookSecret) dom.cfgMpWebhookSecret.disabled = !canMpOnline;
+    if (dom.btnToggleTokenVis) dom.btnToggleTokenVis.disabled = !canMpOnline;
+    if (dom.mpPlanHint) {
+      dom.mpPlanHint.textContent = canMpOnline
+        ? "Usada no navegador para carregar o Checkout Bricks da sua loja."
+        : "🔒 Recebimento online via Mercado Pago exclusivo dos planos Pro e Enterprise. No Plano Básico, os clientes pagam na entrega.";
+    }
+
+    if (dom.cfgNtfyTopic) dom.cfgNtfyTopic.disabled = !canNtfy;
+    if (dom.ntfyPlanHint) {
+      dom.ntfyPlanHint.textContent = canNtfy
+        ? "Instale o app ntfy no celular e assine este tópico para receber alertas de novos pedidos em tempo real."
+        : "🔒 Notificações push no App (ntfy) exclusivas dos planos Pro e Enterprise. Faça upgrade na aba Meu Plano & Assinatura.";
     }
   }
 
