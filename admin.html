@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Painel do Lojista — PetDelivery SaaS</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#16a34a" id="metaThemeColor" />
+  <link rel="icon" type="image/x-icon" href="assets/img/favicon.ico" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/theme.css" />
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/admin.css" />
+</head>
+<body class="admin-body">
+
+  <!-- TELA DE LOGIN / CADASTRO DO LOJISTA (SUPABASE AUTH) -->
+  <section id="loginSection" class="login-wrapper">
+    <div class="modal-card login-card">
+      <div class="logo-fallback" style="display:flex;justify-content:center;margin-bottom:20px;">
+        <span class="logo-icon-circle">🐾</span>
+        <div class="logo-text-group">
+          <span class="logo-title">PetDelivery SaaS</span>
+          <span class="logo-sub">PAINEL MULTI-LOJAS</span>
+        </div>
+      </div>
+
+      <h1 id="authCardTitle">Acesso do Lojista</h1>
+      <p id="authCardSubtitle" class="login-subtitle">Entre com sua conta Supabase para gerenciar sua loja, produtos e pedidos.</p>
+
+      <form id="loginForm" class="checkout-form">
+        <div class="form-group">
+          <label for="adminEmail">E-mail de acesso</label>
+          <input type="email" id="adminEmail" required placeholder="seu@email.com.br" />
+        </div>
+        <div class="form-group">
+          <label for="adminPassword">Senha</label>
+          <input type="password" id="adminPassword" required placeholder="••••••••" minlength="6" />
+        </div>
+        <div id="loginError" class="age-denied-msg hidden"></div>
+        <button type="submit" id="btnAuthSubmit" class="btn btn-primary btn-full">Entrar no Painel</button>
+      </form>
+
+      <div style="text-align:center;margin-top:14px;">
+        <button type="button" id="btnToggleAuthMode" class="btn-link-muted">
+          Não tem conta? Criar cadastro de lojista
+        </button>
+      </div>
+      <div style="text-align:center;margin-top:10px;">
+        <a href="index.html" class="btn-link-muted">← Voltar para a Vitrine</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- ONBOARDING: CRIAR PRIMEIRA LOJA CASO O USUÁRIO AINDA NÃO POSSUA LOJA -->
+  <section id="onboardingLojaSection" class="onboarding-wrapper hidden">
+    <div class="modal-card onboarding-card">
+      <div style="text-align:center;margin-bottom:18px;">
+        <span class="hero-pill">PRIMEIRO ACESSO • MULTI-LOJAS</span>
+        <h2 style="margin-top:8px;">Configure sua Casa de Ração</h2>
+        <p style="color:var(--text-muted);font-size:0.9rem;">
+          Crie o endereço exclusivo (<code>?loja=slug</code>) da sua loja para começar a cadastrar rações e receber pedidos.
+        </p>
+      </div>
+
+      <form id="onboardingLojaForm" class="checkout-form">
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label for="onbNome">Nome da Loja *</label>
+            <input type="text" id="onbNome" required placeholder="Ex: Rações Silva &amp; Cia" />
+          </div>
+          <div class="form-group">
+            <label for="onbSlug">Código na URL (?loja=) *</label>
+            <input type="text" id="onbSlug" required placeholder="ex: racoes-silva" pattern="[a-z0-9-]+" />
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label for="onbWhatsapp">WhatsApp da Loja *</label>
+            <input type="tel" id="onbWhatsapp" required placeholder="(11) 99999-9999" />
+          </div>
+          <div class="form-group">
+            <label for="onbCidade">Cidade / UF</label>
+            <input type="text" id="onbCidade" placeholder="Ex: São Paulo / SP" />
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label for="onbTaxaEntrega">Taxa Fixa Motoboy (R$)</label>
+            <input type="number" id="onbTaxaEntrega" step="0.01" min="0" value="7.00" />
+          </div>
+          <div class="form-group">
+            <label for="onbPedidoMinimo">Pedido Mínimo (R$)</label>
+            <input type="number" id="onbPedidoMinimo" step="0.01" min="0" value="25.00" />
+          </div>
+        </div>
+
+        <div style="display:flex;gap:10px;margin-top:8px;">
+          <button type="submit" id="btnCreateFirstStore" class="btn btn-primary" style="flex:1;">
+            Criar Minha Loja e Acessar Painel →
+          </button>
+          <button type="button" id="btnOnboardingLogout" class="btn btn-ghost">Sair</button>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <!-- DASHBOARD PRINCIPAL DO LOJISTA -->
+  <div id="adminDashboard" class="hidden">
+    <header class="admin-topbar">
+      <div class="container admin-topbar-inner">
+        <div class="admin-brand">
+          <span>🐾</span>
+          <div>
+            <strong id="adminActiveStoreName">Carregando loja...</strong>
+            <small id="adminUserEmail"></small>
+          </div>
+        </div>
+
+        <div class="admin-actions">
+          <div id="storeSwitcherWrap" class="store-switcher-wrap hidden">
+            <select id="adminStoreSwitcher" class="store-switcher-select" aria-label="Trocar loja"></select>
+          </div>
+
+          <button id="btnStoreOpenToggle" type="button" class="store-status-switch is-open">
+            <span class="store-status-dot"></span>
+            <span id="storeOpenSwitchLabel">Loja Aberta</span>
+          </button>
+
+          <a id="btnViewStore" href="index.html" target="_blank" class="btn btn-outline btn-sm">Ver Vitrine ↗</a>
+          <button id="btnLogout" type="button" class="btn btn-ghost btn-sm">Sair</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container admin-main">
+      <!-- LINK PÚBLICO DA LOJA -->
+      <div class="store-share-bar">
+        <span style="font-size:0.84rem;font-weight:700;">🔗 Link da sua loja:</span>
+        <code id="storePublicUrlPreview">...</code>
+        <button type="button" id="btnCopyStoreUrl" class="btn btn-outline btn-sm">Copiar Link</button>
+      </div>
+
+      <!-- ABAS DE NAVEGAÇÃO -->
+      <div class="admin-tabs">
+        <button type="button" class="admin-tab-btn active" data-tab="produtos">📦 Produtos &amp; Pesos</button>
+        <button type="button" class="admin-tab-btn" data-tab="categorias">🏷️ Categorias</button>
+        <button type="button" class="admin-tab-btn" data-tab="pedidos">🧾 Pedidos</button>
+        <button type="button" class="admin-tab-btn" data-tab="lojaConfig">⚙️ Minha Loja &amp; Mercado Pago</button>
+      </div>
+
+      <!-- ABA 1: PRODUTOS -->
+      <section id="tabProdutos" class="admin-tab-content">
+        <div class="admin-grid">
+          <div class="admin-panel">
+            <h2 id="formTitle">Novo Produto</h2>
+            <form id="productForm" class="checkout-form">
+              <input type="hidden" id="prodId" />
+
+              <div class="form-group">
+                <label for="prodName">Nome do Produto *</label>
+                <input type="text" id="prodName" required placeholder="Ex: Ração Golden Fórmula Cães Adultos Carne" />
+              </div>
+
+              <div class="form-grid-2">
+                <div class="form-group">
+                  <label for="prodCategory">Categoria *</label>
+                  <select id="prodCategory" required></select>
+                </div>
+                <div class="form-group">
+                  <label for="prodStock">Estoque Geral *</label>
+                  <input type="number" id="prodStock" min="0" required value="10" />
+                </div>
+              </div>
+
+              <div class="form-grid-2">
+                <div class="form-group">
+                  <label for="prodPrice">Preço Base (R$) *</label>
+                  <input type="number" id="prodPrice" step="0.01" min="0" required placeholder="89.90" />
+                </div>
+                <div class="form-group">
+                  <label for="prodPromoPrice">Preço Promocional (R$)</label>
+                  <input type="number" id="prodPromoPrice" step="0.01" min="0" placeholder="Opcional" />
+                </div>
+              </div>
+
+              <!-- ATRIBUTOS DE CASA DE RAÇÃO / PET SHOP -->
+              <div class="form-group">
+                <label>Atributos do Produto (Pet Shop / Casa de Ração)</label>
+                <div class="pet-attrs-grid">
+                  <div>
+                    <label for="prodAttrMarca" style="font-size:0.75rem;">Marca</label>
+                    <input type="text" id="prodAttrMarca" placeholder="Ex: Golden, Premier, Pedigree" />
+                  </div>
+                  <div>
+                    <label for="prodAttrEspecie" style="font-size:0.75rem;">Espécie</label>
+                    <select id="prodAttrEspecie">
+                      <option value="">Opcional</option>
+                      <option value="Cães">Cães</option>
+                      <option value="Gatos">Gatos</option>
+                      <option value="Cães e Gatos">Cães e Gatos</option>
+                      <option value="Aves">Aves</option>
+                      <option value="Roedores">Roedores</option>
+                      <option value="Peixes">Peixes</option>
+                      <option value="Todos os Pets">Todos os Pets</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label for="prodAttrIdade" style="font-size:0.75rem;">Idade do Pet</label>
+                    <select id="prodAttrIdade">
+                      <option value="">Opcional</option>
+                      <option value="Filhote">Filhote</option>
+                      <option value="Adulto">Adulto</option>
+                      <option value="Sênior (+7 anos)">Sênior (+7 anos)</option>
+                      <option value="Todas as idades">Todas as idades</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label for="prodAttrPorte" style="font-size:0.75rem;">Porte</label>
+                    <select id="prodAttrPorte">
+                      <option value="">Opcional</option>
+                      <option value="Pequeno / Mini">Pequeno / Mini</option>
+                      <option value="Médio">Médio</option>
+                      <option value="Grande / Gigante">Grande / Gigante</option>
+                      <option value="Todos os portes">Todos os portes</option>
+                    </select>
+                  </div>
+                  <div style="grid-column: 1 / -1;">
+                    <label for="prodAttrSabor" style="font-size:0.75rem;">Sabor / Composição</label>
+                    <input type="text" id="prodAttrSabor" placeholder="Ex: Carne e Arroz, Frango, Salmão" />
+                  </div>
+                </div>
+              </div>
+
+              <!-- VARIAÇÕES DE PESO / EMBALAGEM / GRANEL -->
+              <div class="form-group">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                  <label>Variações de Peso / Embalagem / Granel (Opcional)</label>
+                  <button type="button" id="btnAddVariation" class="btn btn-outline btn-sm">+ Adicionar Peso</button>
+                </div>
+                <div class="preset-chips-row">
+                  <button type="button" class="preset-chip-btn" data-preset-var="500g">+ 500g</button>
+                  <button type="button" class="preset-chip-btn" data-preset-var="1kg">+ 1kg</button>
+                  <button type="button" class="preset-chip-btn" data-preset-var="3kg">+ 3kg</button>
+                  <button type="button" class="preset-chip-btn" data-preset-var="10kg">+ 10kg</button>
+                  <button type="button" class="preset-chip-btn" data-preset-var="15kg">+ 15kg</button>
+                  <button type="button" class="preset-chip-btn" data-preset-var="Granel (kg)">+ Granel (kg)</button>
+                </div>
+                <small style="color:var(--text-muted);font-size:0.76rem;display:block;margin-top:6px;">
+                  Quando houver variações, o cliente escolhe o peso na vitrine e o preço/estoque respeitam cada opção.
+                </small>
+                <div id="variationEditorList" class="variation-editor-list"></div>
+              </div>
+
+              <div class="form-group">
+                <label for="prodDesc">Descrição do Produto</label>
+                <textarea id="prodDesc" rows="3" placeholder="Benefícios nutricionais, indicação, recomendações de uso..."></textarea>
+              </div>
+
+              <div class="form-group">
+                <label for="prodImageFile">Imagem do Produto (Upload no Storage)</label>
+                <input type="file" id="prodImageFile" accept="image/*" />
+                <input type="url" id="prodImageUrl" placeholder="Ou cole uma URL pública (https://...)" style="margin-top:8px;" />
+                <div id="imagePreviewBox" class="image-preview-box hidden">
+                  <img id="imagePreviewImg" alt="Prévia da imagem" />
+                </div>
+              </div>
+
+              <div style="display:flex;gap:16px;flex-wrap:wrap;">
+                <label class="checkbox-row">
+                  <input type="checkbox" id="prodDestaque" />
+                  <span>Produto em Destaque</span>
+                </label>
+                <label class="checkbox-row">
+                  <input type="checkbox" id="prodActive" checked />
+                  <span>Produto Ativo na Vitrine</span>
+                </label>
+              </div>
+
+              <div class="form-actions-row">
+                <button type="submit" id="btnSaveProduct" class="btn btn-primary" style="flex:1;">Salvar Produto</button>
+                <button type="button" id="btnCancelEdit" class="btn btn-ghost hidden">Cancelar</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="admin-panel">
+            <div class="panel-header-row">
+              <h2>Produtos da Loja</h2>
+              <span id="adminProdCount" class="results-subtitle">0 itens</span>
+            </div>
+            <div class="search-box" style="max-width:none;margin-bottom:14px;">
+              <input type="search" id="adminSearchProd" placeholder="Buscar produto, marca ou categoria..." />
+            </div>
+            <div id="adminProductsList" class="admin-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ABA 2: CATEGORIAS -->
+      <section id="tabCategorias" class="admin-tab-content hidden">
+        <div class="admin-grid">
+          <div class="admin-panel">
+            <h2>Nova Categoria</h2>
+            <form id="categoryForm" class="checkout-form">
+              <div class="form-group">
+                <label for="catNome">Nome da Categoria *</label>
+                <input type="text" id="catNome" required placeholder="Ex: Rações Cães, Petiscos, Areia Sanitária..." />
+              </div>
+              <div class="form-group">
+                <label for="catOrdem">Ordem de Exibição</label>
+                <input type="number" id="catOrdem" min="0" value="0" />
+              </div>
+              <button type="submit" class="btn btn-primary btn-full">Salvar Categoria</button>
+              <button type="button" id="btnSeedPetCategories" class="btn btn-outline btn-full">
+                🐾 Gerar Categorias Padrão Pet Shop
+              </button>
+            </form>
+          </div>
+
+          <div class="admin-panel">
+            <div class="panel-header-row">
+              <h2>Categorias Ativas</h2>
+              <span id="adminCatCount" class="results-subtitle">0 categorias</span>
+            </div>
+            <div id="adminCategoriesList" class="admin-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ABA 3: PEDIDOS -->
+      <section id="tabPedidos" class="admin-tab-content hidden">
+        <div class="admin-panel">
+          <div class="panel-header-row" style="flex-wrap:wrap;gap:12px;">
+            <div>
+              <h2>Pedidos Recebidos</h2>
+              <p class="results-subtitle" style="margin:0;">Pedidos isolados desta loja com endereço local, modalidade e pagamento.</p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <select id="adminOrderStatusFilter" class="store-switcher-select">
+                <option value="todos">Todos os status</option>
+                <option value="aguardando_preparo">Aguardando Preparo</option>
+                <option value="pendente">Aguardando Pagamento (MP)</option>
+                <option value="pago">Pago / Confirmado</option>
+                <option value="em_preparo">Separando Pedido</option>
+                <option value="saiu_entrega">Saiu para Entrega</option>
+                <option value="entregue">Entregue</option>
+                <option value="cancelado">Cancelado</option>
+              </select>
+              <button id="btnRefreshOrders" type="button" class="btn btn-outline btn-sm">↻ Atualizar</button>
+            </div>
+          </div>
+          <div id="adminOrdersList" class="admin-list" style="margin-top:16px;"></div>
+        </div>
+      </section>
+
+      <!-- ABA 4: MINHA LOJA, ENTREGA MOTOBOY & MERCADO PAGO -->
+      <section id="tabLojaConfig" class="admin-tab-content hidden">
+        <form id="lojaSettingsForm" class="settings-panels-stack">
+          <!-- COLUNA 1: IDENTIDADE, CORES E ENTREGA -->
+          <div class="admin-panel">
+            <h2>Identidade &amp; Entrega Local</h2>
+            <div class="checkout-form" style="margin-top:14px;">
+              <div class="form-grid-2">
+                <div class="form-group">
+                  <label for="cfgLojaNome">Nome da Loja *</label>
+                  <input type="text" id="cfgLojaNome" required />
+                </div>
+                <div class="form-group">
+                  <label for="cfgLojaSlug">Slug da URL (?loja=)*</label>
+                  <input type="text" id="cfgLojaSlug" required pattern="[a-z0-9-]+" />
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="cfgLojaSlogan">Slogan / Descrição Curta</label>
+                <input type="text" id="cfgLojaSlogan" />
+              </div>
+
+              <div class="form-grid-2">
+                <div class="form-group">
+                  <label for="cfgLojaWhatsapp">WhatsApp *</label>
+                  <input type="tel" id="cfgLojaWhatsapp" required placeholder="5511999999999" />
+                </div>
+                <div class="form-group">
+                  <label for="cfgLojaInstagram">Instagram (@usuario ou URL)</label>
+                  <input type="text" id="cfgLojaInstagram" placeholder="@minhalojapet" />
+                </div>
+              </div>
+
+              <div class="form-grid-2">
+                <div class="form-group">
+                  <label for="cfgLojaCidade">Cidade / UF</label>
+                  <input type="text" id="cfgLojaCidade" placeholder="Campinas / SP" />
+                </div>
+                <div class="form-group">
+                  <label for="cfgLojaTempoEntrega">Tempo Estimado (Motoboy)</label>
+                  <input type="text" id="cfgLojaTempoEntrega" placeholder="30 a 50 min" />
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="cfgLojaEndereco">Endereço Físico da Loja (para Retirada / Rodapé)</label>
+                <input type="text" id="cfgLojaEndereco" placeholder="Av. Principal, 450 — Centro" />
+              </div>
+
+              <div class="form-group">
+                <label for="cfgLogoFile">Logo da Loja (Upload ou URL)</label>
+                <input type="file" id="cfgLogoFile" accept="image/*" />
+                <input type="url" id="cfgLogoUrl" placeholder="https://..." style="margin-top:8px;" />
+              </div>
+
+              <div class="form-grid-2">
+                <div class="form-group">
+                  <label for="cfgCorPrimaria">Cor Primária (--cor-primaria)</label>
+                  <div class="color-input-group">
+                    <input type="color" id="cfgCorPrimariaPicker" value="#16a34a" />
+                    <input type="text" id="cfgCorPrimaria" value="#16a34a" maxlength="7" />
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label for="cfgCorSecundaria">Cor Secundária (--cor-secundaria)</label>
+                  <div class="color-input-group">
+                    <input type="color" id="cfgCorSecundariaPicker" value="#f59e0b" />
+                    <input type="text" id="cfgCorSecundaria" value="#f59e0b" maxlength="7" />
+                  </div>
+                </div>
+              </div>
+
+              <div class="form-grid-3">
+                <div class="form-group">
+                  <label for="cfgTaxaEntrega">Taxa Motoboy (R$)</label>
+                  <input type="number" id="cfgTaxaEntrega" step="0.01" min="0" value="0" />
+                </div>
+                <div class="form-group">
+                  <label for="cfgPedidoMinimo">Pedido Mínimo (R$)</label>
+                  <input type="number" id="cfgPedidoMinimo" step="0.01" min="0" value="0" />
+                </div>
+                <div class="form-group">
+                  <label for="cfgFreteGratisAcima">Frete Grátis Acima (R$)</label>
+                  <input type="number" id="cfgFreteGratisAcima" step="0.01" min="0" placeholder="Opcional" />
+                </div>
+              </div>
+
+              <label class="checkbox-row checkbox-card-row">
+                <input type="checkbox" id="cfgAceitaRetirada" checked />
+                <span>Permitir Retirada Grátis na Loja</span>
+              </label>
+
+              <div class="form-group">
+                <label for="cfgMensagemFechado">Mensagem quando a loja estiver fechada</label>
+                <textarea id="cfgMensagemFechado" rows="2"></textarea>
+              </div>
+            </div>
+          </div>
+
+          <!-- COLUNA 2: PAGAMENTOS (MERCADO PAGO DO LOJISTA + NA ENTREGA) & NTFY -->
+          <div class="admin-panel">
+            <h2>Recebimento &amp; Credenciais</h2>
+            <p class="results-subtitle" style="margin-bottom:14px;">
+              Cada lojista informa as próprias credenciais do Mercado Pago para receber os pagamentos diretamente em sua conta.
+            </p>
+
+            <div class="checkout-form">
+              <label class="checkbox-row checkbox-card-row">
+                <input type="checkbox" id="cfgAceitaEntregaPag" checked />
+                <span>Aceitar Pagamento na Entrega (Dinheiro com troco / Maquininha do Motoboy)</span>
+              </label>
+
+              <div class="form-group">
+                <label for="cfgMpPublicKey">Mercado Pago Public Key (Chave Pública)</label>
+                <input type="text" id="cfgMpPublicKey" placeholder="APP_USR-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
+                <small style="color:var(--text-muted);font-size:0.75rem;">
+                  Usada no navegador para carregar o Checkout Bricks da sua loja.
+                </small>
+              </div>
+
+              <div class="form-group">
+                <label for="cfgMpAccessToken">
+                  Mercado Pago Access Token (Token Privado)
+                  <span id="cfgTokenStatusBadge" class="badge badge-pendente" style="margin-left:6px;">Não configurado</span>
+                </label>
+                <div class="secret-input-row">
+                  <input type="password" id="cfgMpAccessToken" placeholder="APP_USR-0000000000000000-..." autocomplete="new-password" />
+                  <button type="button" id="btnToggleTokenVis" class="btn btn-ghost btn-sm">Mostrar</button>
+                </div>
+                <small style="color:var(--text-muted);font-size:0.75rem;">
+                  Protegido no banco (nunca enviado para a vitrine pública). Lido apenas pela API da Vercel.
+                </small>
+              </div>
+
+              <div class="form-group">
+                <label for="cfgMpWebhookSecret">Mercado Pago Webhook Secret (Assinatura x-signature — Opcional)</label>
+                <input type="password" id="cfgMpWebhookSecret" placeholder="Assinatura secreta do webhook" autocomplete="new-password" />
+              </div>
+
+              <div class="form-group">
+                <label for="cfgNtfyTopic">Tópico ntfy (Notificações Push no Celular — Opcional)</label>
+                <input type="text" id="cfgNtfyTopic" placeholder="Ex: pedidos-racoes-silva-9821" />
+                <small style="color:var(--text-muted);font-size:0.75rem;">
+                  Instale o app ntfy no celular e assine este tópico para receber alertas de novos pedidos em tempo real.
+                </small>
+              </div>
+
+              <button type="submit" id="btnSaveLojaSettings" class="btn btn-primary btn-full">
+                💾 Salvar Configurações da Loja
+              </button>
+            </div>
+          </div>
+        </form>
+      </section>
+    </main>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/config.js"></script>
+  <script src="js/utils.js"></script>
+  <script src="js/notify.js"></script>
+  <script src="js/admin.js"></script>
+</body>
+</html>

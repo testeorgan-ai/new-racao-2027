@@ -1,0 +1,1225 @@
+// ============================================================================
+// PAINEL ADMINISTRATIVO MULTI-USUÁRIO (MULTI-TENANT SAAS — CASAS DE RAÇÃO)
+// ============================================================================
+(function () {
+  const {
+    DEFAULT_PET_CATEGORIES,
+    formatBRL,
+    escapeHTML,
+    isSafeImageUrl,
+    slugify,
+    maskPhone,
+    normalizeHexColor,
+    normalizeProductVariations,
+    normalizePetAttributes,
+    formatOrderStatusLabel,
+    getOrderStatusBadgeClass,
+    formatPaymentMethodLabel,
+    buildWhatsAppUrl,
+    copyToClipboard,
+    fetchJSON
+  } = window.StoreUtils;
+
+  const showToast = window.storeToast;
+  const showConfirm = window.storeConfirm;
+
+  // Estado da sessão e da loja do usuário autenticado
+  let currentSession = null;
+  let ownerLojas = [];
+  let currentLoja = null;
+  let products = [];
+  let categories = [];
+  let orders = [];
+  let editorVariations = [];
+  let isRegisterMode = false;
+
+  const dom = {};
+
+  function cacheDOM() {
+    const ids = [
+      "loginSection",
+      "authCardTitle",
+      "authCardSubtitle",
+      "loginForm",
+      "adminEmail",
+      "adminPassword",
+      "loginError",
+      "btnAuthSubmit",
+      "btnToggleAuthMode",
+      "onboardingLojaSection",
+      "onboardingLojaForm",
+      "onbNome",
+      "onbSlug",
+      "onbWhatsapp",
+      "onbCidade",
+      "onbTaxaEntrega",
+      "onbPedidoMinimo",
+      "btnCreateFirstStore",
+      "btnOnboardingLogout",
+      "adminDashboard",
+      "adminActiveStoreName",
+      "adminUserEmail",
+      "storeSwitcherWrap",
+      "adminStoreSwitcher",
+      "btnStoreOpenToggle",
+      "storeOpenSwitchLabel",
+      "btnViewStore",
+      "btnLogout",
+      "storePublicUrlPreview",
+      "btnCopyStoreUrl",
+      "formTitle",
+      "productForm",
+      "prodId",
+      "prodName",
+      "prodCategory",
+      "prodStock",
+      "prodPrice",
+      "prodPromoPrice",
+      "prodAttrMarca",
+      "prodAttrEspecie",
+      "prodAttrIdade",
+      "prodAttrPorte",
+      "prodAttrSabor",
+      "btnAddVariation",
+      "variationEditorList",
+      "prodDesc",
+      "prodImageFile",
+      "prodImageUrl",
+      "imagePreviewBox",
+      "imagePreviewImg",
+      "prodDestaque",
+      "prodActive",
+      "btnSaveProduct",
+      "btnCancelEdit",
+      "adminProdCount",
+      "adminSearchProd",
+      "adminProductsList",
+      "categoryForm",
+      "catNome",
+      "catOrdem",
+      "btnSeedPetCategories",
+      "adminCatCount",
+      "adminCategoriesList",
+      "adminOrderStatusFilter",
+      "btnRefreshOrders",
+      "adminOrdersList",
+      "lojaSettingsForm",
+      "cfgLojaNome",
+      "cfgLojaSlug",
+      "cfgLojaSlogan",
+      "cfgLojaWhatsapp",
+      "cfgLojaInstagram",
+      "cfgLojaCidade",
+      "cfgLojaTempoEntrega",
+      "cfgLojaEndereco",
+      "cfgLogoFile",
+      "cfgLogoUrl",
+      "cfgCorPrimariaPicker",
+      "cfgCorPrimaria",
+      "cfgCorSecundariaPicker",
+      "cfgCorSecundaria",
+      "cfgTaxaEntrega",
+      "cfgPedidoMinimo",
+      "cfgFreteGratisAcima",
+      "cfgAceitaRetirada",
+      "cfgMensagemFechado",
+      "cfgAceitaEntregaPag",
+      "cfgMpPublicKey",
+      "cfgMpAccessToken",
+      "cfgTokenStatusBadge",
+      "btnToggleTokenVis",
+      "cfgMpWebhookSecret",
+      "cfgNtfyTopic",
+      "btnSaveLojaSettings"
+    ];
+    for (const id of ids) {
+      dom[id] = document.getElementById(id);
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // AUTENTICAÇÃO E IDENTIFICAÇÃO AUTOMÁTICA DA LOJA DO USUÁRIO
+  // --------------------------------------------------------------------------
+
+  function showAuthScreen() {
+    dom.loginSection?.classList.remove("hidden");
+    dom.onboardingLojaSection?.classList.add("hidden");
+    dom.adminDashboard?.classList.add("hidden");
+  }
+
+  function showOnboardingScreen() {
+    dom.loginSection?.classList.add("hidden");
+    dom.onboardingLojaSection?.classList.remove("hidden");
+    dom.adminDashboard?.classList.add("hidden");
+  }
+
+  function showDashboardScreen() {
+    dom.loginSection?.classList.add("hidden");
+    dom.onboardingLojaSection?.classList.add("hidden");
+    dom.adminDashboard?.classList.remove("hidden");
+  }
+
+  function toggleAuthMode() {
+    isRegisterMode = !isRegisterMode;
+    if (dom.authCardTitle) {
+      dom.authCardTitle.textContent = isRegisterMode ? "Criar Conta de Lojista" : "Acesso do Lojista";
+    }
+    if (dom.authCardSubtitle) {
+      dom.authCardSubtitle.textContent = isRegisterMode
+        ? "Cadastre seu e-mail e senha para criar e gerenciar sua própria casa de ração."
+        : "Entre com sua conta Supabase para gerenciar sua loja, produtos e pedidos.";
+    }
+    if (dom.btnAuthSubmit) {
+      dom.btnAuthSubmit.textContent = isRegisterMode ? "Criar Conta" : "Entrar no Painel";
+    }
+    if (dom.btnToggleAuthMode) {
+      dom.btnToggleAuthMode.textContent = isRegisterMode
+        ? "Já possui conta? Fazer login"
+        : "Não tem conta? Criar cadastro de lojista";
+    }
+    dom.loginError?.classList.add("hidden");
+  }
+
+  async function handleAuthSubmit(e) {
+    e.preventDefault();
+    const client = window.supabaseClient;
+    if (!client) {
+      showToast("Configuração ausente", "Preencha supabaseUrl e supabaseAnonKey em js/config.js.", "error");
+      return;
+    }
+
+    const email = String(dom.adminEmail?.value || "").trim();
+    const password = String(dom.adminPassword?.value || "");
+    dom.loginError?.classList.add("hidden");
+
+    if (dom.btnAuthSubmit) dom.btnAuthSubmit.disabled = true;
+
+    try {
+      if (isRegisterMode) {
+        const { data, error } = await client.auth.signUp({ email, password });
+        if (error) throw error;
+        if (data?.session) {
+          currentSession = data.session;
+          await loadOwnerStoresAndEnter();
+        } else {
+          showToast(
+            "Cadastro realizado!",
+            "Confirme seu e-mail (se exigido no Supabase) e faça login.",
+            "success"
+          );
+          toggleAuthMode();
+        }
+      } else {
+        const { data, error } = await client.auth.signInWithPassword({ email, password });
+        if (error) throw error;
+        currentSession = data.session;
+        await loadOwnerStoresAndEnter();
+      }
+    } catch (err) {
+      if (dom.loginError) {
+        dom.loginError.textContent = err.message || "Falha na autenticação.";
+        dom.loginError.classList.remove("hidden");
+      }
+    } finally {
+      if (dom.btnAuthSubmit) dom.btnAuthSubmit.disabled = false;
+    }
+  }
+
+  async function handleLogout() {
+    await window.supabaseClient?.auth.signOut();
+    currentSession = null;
+    ownerLojas = [];
+    currentLoja = null;
+    showAuthScreen();
+  }
+
+  async function loadOwnerStoresAndEnter() {
+    const client = window.supabaseClient;
+    if (!client || !currentSession?.user) {
+      showAuthScreen();
+      return;
+    }
+
+    const { data, error } = await client
+      .from("lojas")
+      .select("*")
+      .eq("owner_id", currentSession.user.id)
+      .order("created_at", { ascending: true });
+
+    if (error) {
+      showToast("Erro ao buscar sua loja", error.message, "error");
+      return;
+    }
+
+    ownerLojas = Array.isArray(data) ? data : [];
+    if (ownerLojas.length === 0) {
+      showOnboardingScreen();
+      return;
+    }
+
+    // Seleciona pela query ?loja=slug se pertencer ao usuário, ou a primeira loja
+    let selected = ownerLojas[0];
+    try {
+      const slugParam = new URLSearchParams(window.location.search).get("loja");
+      const matched = slugParam && ownerLojas.find((l) => l.slug === slugParam);
+      if (matched) selected = matched;
+    } catch (_) {}
+
+    await selectActiveStore(selected.id);
+    showDashboardScreen();
+  }
+
+  async function selectActiveStore(lojaId) {
+    currentLoja = ownerLojas.find((l) => l.id === lojaId) || ownerLojas[0];
+    if (!currentLoja) return;
+
+    if (dom.adminActiveStoreName) dom.adminActiveStoreName.textContent = currentLoja.nome;
+    if (dom.adminUserEmail) dom.adminUserEmail.textContent = currentSession?.user?.email || "";
+
+    const publicUrl = `${window.location.origin}/?loja=${encodeURIComponent(currentLoja.slug)}`;
+    if (dom.storePublicUrlPreview) dom.storePublicUrlPreview.textContent = publicUrl;
+    if (dom.btnViewStore) dom.btnViewStore.href = `/?loja=${encodeURIComponent(currentLoja.slug)}`;
+
+    if (dom.storeSwitcherWrap && dom.adminStoreSwitcher) {
+      dom.storeSwitcherWrap.classList.toggle("hidden", ownerLojas.length <= 1);
+      dom.adminStoreSwitcher.innerHTML = ownerLojas
+        .map((l) => `<option value="${escapeHTML(l.id)}" ${l.id === currentLoja.id ? "selected" : ""}>${escapeHTML(l.nome)}</option>`)
+        .join("");
+    }
+
+    updateStoreOpenSwitchUI();
+    populateLojaSettingsForm();
+    resetProductForm();
+
+    await Promise.all([loadCategories(), loadProducts(), loadOrders()]);
+  }
+
+  async function handleOnboardingSubmit(e) {
+    e.preventDefault();
+    const client = window.supabaseClient;
+    if (!client || !currentSession?.user) return;
+
+    const nome = String(dom.onbNome?.value || "").trim();
+    const slug = slugify(dom.onbSlug?.value || nome);
+    const whatsapp = String(dom.onbWhatsapp?.value || "").trim();
+    const cidade = String(dom.onbCidade?.value || "").trim();
+    const taxa = Math.max(0, Number(dom.onbTaxaEntrega?.value || 0));
+    const pedidoMinimo = Math.max(0, Number(dom.onbPedidoMinimo?.value || 0));
+
+    if (!nome || !slug || whatsapp.replace(/\D/g, "").length < 10) {
+      showToast("Dados obrigatórios", "Informe Nome, Slug válido e WhatsApp.", "warning");
+      return;
+    }
+
+    if (dom.btnCreateFirstStore) dom.btnCreateFirstStore.disabled = true;
+
+    try {
+      const { data: createdLoja, error } = await client
+        .from("lojas")
+        .insert({
+          owner_id: currentSession.user.id,
+          nome,
+          slug,
+          whatsapp,
+          cidade,
+          taxa_entrega_fixa: taxa,
+          pedido_minimo: pedidoMinimo
+        })
+        .select("*")
+        .single();
+
+      if (error) throw error;
+
+      // Cria categorias iniciais de Casa de Ração para o novo lojista
+      await client.from("categorias").insert(
+        DEFAULT_PET_CATEGORIES.map((catName, idx) => ({
+          loja_id: createdLoja.id,
+          nome: catName,
+          slug: slugify(catName),
+          ordem: idx
+        }))
+      );
+
+      showToast("Loja criada com sucesso!", `Sua vitrine já está ativa em ?loja=${createdLoja.slug}`, "success");
+      await loadOwnerStoresAndEnter();
+    } catch (err) {
+      showToast("Erro ao criar loja", err.message || "Verifique se o slug já está em uso.", "error");
+    } finally {
+      if (dom.btnCreateFirstStore) dom.btnCreateFirstStore.disabled = false;
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // SWITCH LOJA ABERTA / FECHADA
+  // --------------------------------------------------------------------------
+
+  function updateStoreOpenSwitchUI() {
+    if (!dom.btnStoreOpenToggle || !dom.storeOpenSwitchLabel || !currentLoja) return;
+    const isOpen = currentLoja.aberto !== false;
+    dom.btnStoreOpenToggle.classList.toggle("is-open", isOpen);
+    dom.btnStoreOpenToggle.classList.toggle("is-closed", !isOpen);
+    dom.storeOpenSwitchLabel.textContent = isOpen ? "Loja Aberta" : "Loja Fechada";
+  }
+
+  async function toggleStoreOpenStatus() {
+    const client = window.supabaseClient;
+    if (!client || !currentLoja) return;
+
+    const nextOpen = !(currentLoja.aberto !== false);
+    dom.btnStoreOpenToggle.classList.add("is-loading");
+
+    try {
+      const { data, error } = await client
+        .from("lojas")
+        .update({ aberto: nextOpen })
+        .eq("id", currentLoja.id)
+        .eq("owner_id", currentSession.user.id)
+        .select("*")
+        .single();
+
+      if (error) throw error;
+      currentLoja = data;
+      ownerLojas = ownerLojas.map((l) => (l.id === data.id ? data : l));
+      updateStoreOpenSwitchUI();
+      showToast(
+        nextOpen ? "Loja aberta!" : "Loja fechada!",
+        nextOpen ? "Clientes já podem finalizar novos pedidos." : "Novos pedidos foram pausados temporariamente.",
+        nextOpen ? "success" : "warning"
+      );
+    } catch (err) {
+      showToast("Erro ao alterar expediente", err.message, "error");
+    } finally {
+      dom.btnStoreOpenToggle.classList.remove("is-loading");
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // STORAGE UPLOAD ISOLADO POR <loja_id>/
+  // --------------------------------------------------------------------------
+
+  async function uploadImageToTenantBucket(file, folder = "products") {
+    const client = window.supabaseClient;
+    if (!client || !currentLoja || !file) return "";
+
+    const ext = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
+    const filePath = `${currentLoja.id}/${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+
+    const { error } = await client.storage
+      .from("product-images")
+      .upload(filePath, file, { cacheControl: "3600", upsert: true });
+
+    if (error) throw error;
+
+    const { data } = client.storage.from("product-images").getPublicUrl(filePath);
+    return data?.publicUrl || "";
+  }
+
+  // --------------------------------------------------------------------------
+  // CRUD DE CATEGORIAS
+  // --------------------------------------------------------------------------
+
+  async function loadCategories() {
+    const client = window.supabaseClient;
+    if (!client || !currentLoja) return;
+
+    const { data, error } = await client
+      .from("categorias")
+      .select("*")
+      .eq("loja_id", currentLoja.id)
+      .order("ordem", { ascending: true })
+      .order("nome", { ascending: true });
+
+    if (error) {
+      showToast("Erro ao carregar categorias", error.message, "error");
+      return;
+    }
+
+    categories = Array.isArray(data) ? data : [];
+    renderCategoriesList();
+    renderProductCategorySelect();
+  }
+
+  function renderProductCategorySelect(selectedValue = "") {
+    if (!dom.prodCategory) return;
+    const names = [...new Set([...categories.map((c) => c.nome), ...DEFAULT_PET_CATEGORIES])];
+    dom.prodCategory.innerHTML = names
+      .map((n) => `<option value="${escapeHTML(n)}" ${n === selectedValue ? "selected" : ""}>${escapeHTML(n)}</option>`)
+      .join("");
+  }
+
+  function renderCategoriesList() {
+    if (dom.adminCatCount) dom.adminCatCount.textContent = `${categories.length} categorias`;
+    if (!dom.adminCategoriesList) return;
+
+    if (categories.length === 0) {
+      dom.adminCategoriesList.innerHTML = `<p class="results-subtitle">Nenhuma categoria cadastrada ainda.</p>`;
+      return;
+    }
+
+    dom.adminCategoriesList.innerHTML = categories
+      .map(
+        (c) => `
+        <div class="admin-prod-item">
+          <div class="admin-prod-meta">
+            <h4>${escapeHTML(c.nome)}</h4>
+            <span>Ordem: ${c.ordem} • Slug: ${escapeHTML(c.slug)}</span>
+          </div>
+          <button type="button" class="btn btn-danger btn-sm" data-del-cat="${escapeHTML(c.id)}">Excluir</button>
+        </div>`
+      )
+      .join("");
+  }
+
+  async function handleSaveCategory(e) {
+    e.preventDefault();
+    const client = window.supabaseClient;
+    if (!client || !currentLoja) return;
+
+    const nome = String(dom.catNome?.value || "").trim();
+    const ordem = parseInt(dom.catOrdem?.value || "0", 10) || 0;
+    const slug = slugify(nome);
+    if (!nome || !slug) return;
+
+    const { error } = await client.from("categorias").insert({
+      loja_id: currentLoja.id,
+      nome,
+      slug,
+      ordem,
+      ativo: true
+    });
+
+    if (error) {
+      showToast("Erro ao salvar categoria", error.message, "error");
+      return;
+    }
+
+    if (dom.catNome) dom.catNome.value = "";
+    showToast("Categoria criada!", nome, "success");
+    await loadCategories();
+  }
+
+  async function seedDefaultPetCategories() {
+    const client = window.supabaseClient;
+    if (!client || !currentLoja) return;
+
+    const existingSlugs = new Set(categories.map((c) => c.slug));
+    const toInsert = DEFAULT_PET_CATEGORIES.map((nome, idx) => ({
+      loja_id: currentLoja.id,
+      nome,
+      slug: slugify(nome),
+      ordem: idx,
+      ativo: true
+    })).filter((c) => !existingSlugs.has(c.slug));
+
+    if (toInsert.length === 0) {
+      showToast("Categorias já existem", "Todas as categorias padrão já estão cadastradas.", "info");
+      return;
+    }
+
+    const { error } = await client.from("categorias").insert(toInsert);
+    if (error) {
+      showToast("Erro ao gerar categorias", error.message, "error");
+      return;
+    }
+    showToast("Categorias adicionadas!", `${toInsert.length} categorias criadas.`, "success");
+    await loadCategories();
+  }
+
+  // --------------------------------------------------------------------------
+  // CRUD DE PRODUTOS (COM VARIAÇÕES DE PESO/GRANEL & ATRIBUTOS PET)
+  // --------------------------------------------------------------------------
+
+  function renderVariationEditor() {
+    if (!dom.variationEditorList) return;
+    dom.variationEditorList.innerHTML = editorVariations
+      .map(
+        (v, idx) => `
+        <div class="variation-editor-row" data-var-row="${idx}">
+          <input type="text" placeholder="Ex: 1kg, 15kg, Granel (kg)" value="${escapeHTML(v.label)}" data-var-field="label" data-var-idx="${idx}" />
+          <input type="number" step="0.01" min="0" placeholder="Preço R$" value="${v.preco ?? ""}" data-var-field="preco" data-var-idx="${idx}" />
+          <input type="number" min="0" placeholder="Estoque" value="${v.estoque ?? 0}" data-var-field="estoque" data-var-idx="${idx}" />
+          <button type="button" class="variation-remove-btn" data-var-remove="${idx}" aria-label="Remover variação">✕</button>
+        </div>`
+      )
+      .join("");
+  }
+
+  function addVariationRow(presetLabel = "") {
+    editorVariations.push({ label: presetLabel, preco: "", estoque: 10 });
+    renderVariationEditor();
+  }
+
+  async function loadProducts() {
+    const client = window.supabaseClient;
+    if (!client || !currentLoja) return;
+
+    const { data, error } = await client
+      .from("produtos")
+      .select("*")
+      .eq("loja_id", currentLoja.id)
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      showToast("Erro ao carregar produtos", error.message, "error");
+      return;
+    }
+
+    products = Array.isArray(data) ? data : [];
+    renderProductsList();
+  }
+
+  function renderProductsList() {
+    if (!dom.adminProductsList) return;
+    const q = String(dom.adminSearchProd?.value || "").trim().toLowerCase();
+
+    const filtered = products.filter((p) => {
+      if (!q) return true;
+      const attrs = normalizePetAttributes(p.atributos);
+      return `${p.nome} ${p.categoria} ${attrs.marca} ${attrs.especie}`.toLowerCase().includes(q);
+    });
+
+    if (dom.adminProdCount) dom.adminProdCount.textContent = `${filtered.length} itens`;
+
+    if (filtered.length === 0) {
+      dom.adminProductsList.innerHTML = `<p class="results-subtitle">Nenhum produto encontrado nesta loja.</p>`;
+      return;
+    }
+
+    dom.adminProductsList.innerHTML = filtered
+      .map((p) => {
+        const vars = normalizeProductVariations(p.variacoes);
+        const priceTxt =
+          vars.length > 0
+            ? `${vars.length} variações (a partir de ${formatBRL(Math.min(...vars.map((v) => v.preco)))})`
+            : formatBRL(p.preco);
+
+        return `
+          <div class="admin-prod-item">
+            <div class="admin-prod-left">
+              ${
+                isSafeImageUrl(p.imagem_url)
+                  ? `<img src="${escapeHTML(p.imagem_url)}" alt="${escapeHTML(p.nome)}" class="admin-prod-thumb" />`
+                  : `<div class="admin-prod-thumb">🐾</div>`
+              }
+              <div class="admin-prod-meta">
+                <h4>${escapeHTML(p.nome)} ${p.ativo ? "" : "(Oculto)"}</h4>
+                <span>${escapeHTML(p.categoria)} • ${escapeHTML(priceTxt)} • Estoque: ${p.estoque}</span>
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-outline btn-sm" data-edit-prod="${escapeHTML(p.id)}">Editar</button>
+              <button type="button" class="btn btn-danger btn-sm" data-del-prod="${escapeHTML(p.id)}">Excluir</button>
+            </div>
+          </div>`;
+      })
+      .join("");
+  }
+
+  function resetProductForm() {
+    if (dom.formTitle) dom.formTitle.textContent = "Novo Produto";
+    if (dom.prodId) dom.prodId.value = "";
+    dom.productForm?.reset();
+    if (dom.prodActive) dom.prodActive.checked = true;
+    editorVariations = [];
+    renderVariationEditor();
+    dom.imagePreviewBox?.classList.add("hidden");
+    dom.btnCancelEdit?.classList.add("hidden");
+    renderProductCategorySelect();
+  }
+
+  function populateProductForm(prodId) {
+    const p = products.find((item) => item.id === prodId);
+    if (!p) return;
+
+    const attrs = normalizePetAttributes(p.atributos);
+    if (dom.formTitle) dom.formTitle.textContent = "Editar Produto";
+    if (dom.prodId) dom.prodId.value = p.id;
+    if (dom.prodName) dom.prodName.value = p.nome || "";
+    renderProductCategorySelect(p.categoria || "");
+    if (dom.prodStock) dom.prodStock.value = p.estoque ?? 0;
+    if (dom.prodPrice) dom.prodPrice.value = p.preco ?? 0;
+    if (dom.prodPromoPrice) dom.prodPromoPrice.value = p.preco_promocional ?? "";
+
+    if (dom.prodAttrMarca) dom.prodAttrMarca.value = attrs.marca;
+    if (dom.prodAttrEspecie) dom.prodAttrEspecie.value = attrs.especie;
+    if (dom.prodAttrIdade) dom.prodAttrIdade.value = attrs.idade_pet;
+    if (dom.prodAttrPorte) dom.prodAttrPorte.value = attrs.porte;
+    if (dom.prodAttrSabor) dom.prodAttrSabor.value = attrs.sabor;
+
+    editorVariations = normalizeProductVariations(p.variacoes);
+    renderVariationEditor();
+
+    if (dom.prodDesc) dom.prodDesc.value = p.descricao || "";
+    if (dom.prodImageUrl) dom.prodImageUrl.value = p.imagem_url || "";
+    if (isSafeImageUrl(p.imagem_url) && dom.imagePreviewImg && dom.imagePreviewBox) {
+      dom.imagePreviewImg.src = p.imagem_url;
+      dom.imagePreviewBox.classList.remove("hidden");
+    } else {
+      dom.imagePreviewBox?.classList.add("hidden");
+    }
+
+    if (dom.prodDestaque) dom.prodDestaque.checked = Boolean(p.destaque);
+    if (dom.prodActive) dom.prodActive.checked = p.ativo !== false;
+    dom.btnCancelEdit?.classList.remove("hidden");
+    dom.productForm?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  async function handleSaveProduct(e) {
+    e.preventDefault();
+    const client = window.supabaseClient;
+    if (!client || !currentLoja) return;
+
+    if (dom.btnSaveProduct) dom.btnSaveProduct.disabled = true;
+
+    try {
+      let imageUrl = String(dom.prodImageUrl?.value || "").trim();
+      const file = dom.prodImageFile?.files?.[0];
+      if (file) {
+        imageUrl = await uploadImageToTenantBucket(file, "products");
+      }
+
+      const validVars = normalizeProductVariations(editorVariations);
+      const baseStock = Math.max(0, parseInt(dom.prodStock?.value || "0", 10) || 0);
+      const totalStock =
+        validVars.length > 0
+          ? validVars.reduce((sum, v) => sum + Number(v.estoque || 0), 0)
+          : baseStock;
+
+      const selectedCatName = String(dom.prodCategory?.value || "Geral").trim();
+      const matchedCat = categories.find((c) => c.nome === selectedCatName);
+
+      const promoRaw = String(dom.prodPromoPrice?.value || "").trim();
+      const promoPrice = promoRaw ? Math.max(0, Number(promoRaw)) : null;
+
+      const payload = {
+        loja_id: currentLoja.id,
+        categoria_id: matchedCat?.id || null,
+        categoria: selectedCatName,
+        nome: String(dom.prodName?.value || "").trim(),
+        descricao: String(dom.prodDesc?.value || "").trim(),
+        preco: Math.max(0, Number(dom.prodPrice?.value || 0)),
+        preco_promocional: promoPrice,
+        estoque: totalStock,
+        imagem_url: imageUrl,
+        variacoes: validVars,
+        atributos: normalizePetAttributes({
+          marca: dom.prodAttrMarca?.value,
+          especie: dom.prodAttrEspecie?.value,
+          idade_pet: dom.prodAttrIdade?.value,
+          porte: dom.prodAttrPorte?.value,
+          sabor: dom.prodAttrSabor?.value
+        }),
+        destaque: Boolean(dom.prodDestaque?.checked),
+        ativo: Boolean(dom.prodActive?.checked)
+      };
+
+      const editId = String(dom.prodId?.value || "").trim();
+      if (editId) {
+        const { error } = await client
+          .from("produtos")
+          .update(payload)
+          .eq("id", editId)
+          .eq("loja_id", currentLoja.id);
+        if (error) throw error;
+        showToast("Produto atualizado!", payload.nome, "success");
+      } else {
+        const { error } = await client.from("produtos").insert(payload);
+        if (error) throw error;
+        showToast("Produto cadastrado!", payload.nome, "success");
+      }
+
+      resetProductForm();
+      await loadProducts();
+    } catch (err) {
+      showToast("Erro ao salvar produto", err.message, "error");
+    } finally {
+      if (dom.btnSaveProduct) dom.btnSaveProduct.disabled = false;
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // PEDIDOS DA LOJA
+  // --------------------------------------------------------------------------
+
+  async function loadOrders() {
+    const client = window.supabaseClient;
+    if (!client || !currentLoja) return;
+
+    const { data, error } = await client
+      .from("pedidos")
+      .select("*")
+      .eq("loja_id", currentLoja.id)
+      .order("created_at", { ascending: false })
+      .limit(100);
+
+    if (error) {
+      showToast("Erro ao carregar pedidos", error.message, "error");
+      return;
+    }
+
+    orders = Array.isArray(data) ? data : [];
+    renderOrdersList();
+  }
+
+  function renderOrdersList() {
+    if (!dom.adminOrdersList) return;
+    const filter = String(dom.adminOrderStatusFilter?.value || "todos");
+    const filtered = orders.filter((o) => filter === "todos" || o.status === filter);
+
+    if (filtered.length === 0) {
+      dom.adminOrdersList.innerHTML = `<p class="results-subtitle">Nenhum pedido encontrado com este filtro.</p>`;
+      return;
+    }
+
+    const statuses = [
+      "aguardando_preparo",
+      "pendente",
+      "pago",
+      "em_preparo",
+      "saiu_entrega",
+      "entregue",
+      "cancelado"
+    ];
+
+    dom.adminOrdersList.innerHTML = filtered
+      .map((order) => {
+        const isPickup = order.tipo_entrega === "retirada";
+        const addr = order.endereco_entrega || {};
+        const addrLine = isPickup
+          ? "Retirada presencial na loja"
+          : [addr.rua, addr.numero, addr.bairro, addr.complemento, addr.referencia ? `Ref: ${addr.referencia}` : ""]
+              .filter(Boolean)
+              .join(", ");
+
+        const itens = Array.isArray(order.itens_resumo) ? order.itens_resumo : [];
+        const itensHtml = itens
+          .map(
+            (i) =>
+              `<li>${i.quantidade}x <strong>${escapeHTML(i.produto_nome)}</strong>${
+                i.variacao_label ? ` (${escapeHTML(i.variacao_label)})` : ""
+              } — ${formatBRL(i.subtotal)}</li>`
+          )
+          .join("");
+
+        const trocoNum = Number(order.troco_para || 0);
+        const trocoChange = trocoNum > Number(order.total || 0) ? trocoNum - Number(order.total || 0) : 0;
+
+        const waCustomerUrl = buildWhatsAppUrl(
+          order.cliente_whatsapp,
+          `Olá ${order.cliente_nome}! Sobre seu pedido ${order.protocolo} na ${currentLoja.nome}:`
+        );
+
+        return `
+          <div class="admin-order-card">
+            <div class="order-top">
+              <div>
+                <strong>#${escapeHTML(order.protocolo)}</strong> • ${escapeHTML(order.cliente_nome)}
+                <div style="font-size:0.78rem;color:var(--text-muted);margin-top:2px;">
+                  ${new Date(order.created_at).toLocaleString("pt-BR")} • WhatsApp: ${escapeHTML(order.cliente_whatsapp)}
+                </div>
+              </div>
+              <span class="badge ${getOrderStatusBadgeClass(order.status)}">${escapeHTML(formatOrderStatusLabel(order.status))}</span>
+            </div>
+
+            <div class="order-badges-row">
+              <span class="order-modality-pill ${isPickup ? "is-pickup" : "is-motoboy"}">
+                ${isPickup ? "🏪 RETIRADA" : "🛵 MOTOBOY"}
+              </span>
+              <span class="order-payment-pill ${order.forma_pagamento !== "mp_online" ? "is-delivery-pay" : ""}">
+                ${escapeHTML(formatPaymentMethodLabel(order.forma_pagamento))}
+              </span>
+            </div>
+
+            <div style="font-size:0.84rem;margin-bottom:8px;">
+              <strong>Endereço:</strong> ${escapeHTML(addrLine)}
+            </div>
+
+            ${
+              order.forma_pagamento === "dinheiro_entrega"
+                ? `<div class="order-change-alert">
+                    ${
+                      trocoNum > 0
+                        ? `💵 Troco para ${formatBRL(trocoNum)} (Levar ${formatBRL(trocoChange)} de troco)`
+                        : "💵 Dinheiro exato (Não precisa de troco)"
+                    }
+                  </div>`
+                : ""
+            }
+
+            ${
+              order.observacoes
+                ? `<div class="order-notes-box"><strong>Obs:</strong> ${escapeHTML(order.observacoes)}</div>`
+                : ""
+            }
+
+            <ul style="margin:10px 0;padding-left:18px;font-size:0.84rem;">${itensHtml}</ul>
+
+            <div class="order-bottom">
+              <div>
+                <strong>Total: ${formatBRL(order.total)}</strong>
+                <small style="color:var(--text-muted);display:block;">
+                  Subtotal ${formatBRL(order.subtotal)} + Entrega ${Number(order.taxa_entrega) > 0 ? formatBRL(order.taxa_entrega) : "Grátis"}
+                </small>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                <select class="store-switcher-select" data-order-status="${escapeHTML(order.id)}">
+                  ${statuses
+                    .map(
+                      (st) =>
+                        `<option value="${st}" ${order.status === st ? "selected" : ""}>${escapeHTML(formatOrderStatusLabel(st))}</option>`
+                    )
+                    .join("")}
+                </select>
+                ${
+                  order.mp_payment_id
+                    ? `<button type="button" class="btn btn-outline btn-sm" data-sync-mp="${escapeHTML(order.mp_payment_id)}" data-sync-proto="${escapeHTML(order.protocolo)}">↻ Sincronizar MP</button>`
+                    : ""
+                }
+                <a href="${escapeHTML(waCustomerUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">WhatsApp</a>
+              </div>
+            </div>
+          </div>`;
+      })
+      .join("");
+  }
+
+  // --------------------------------------------------------------------------
+  // CONFIGURAÇÕES DA LOJA & CREDENCIAIS MERCADO PAGO DO LOJISTA
+  // --------------------------------------------------------------------------
+
+  function populateLojaSettingsForm() {
+    if (!currentLoja) return;
+    const l = currentLoja;
+
+    if (dom.cfgLojaNome) dom.cfgLojaNome.value = l.nome || "";
+    if (dom.cfgLojaSlug) dom.cfgLojaSlug.value = l.slug || "";
+    if (dom.cfgLojaSlogan) dom.cfgLojaSlogan.value = l.slogan || "";
+    if (dom.cfgLojaWhatsapp) dom.cfgLojaWhatsapp.value = l.whatsapp || "";
+    if (dom.cfgLojaInstagram) dom.cfgLojaInstagram.value = l.instagram || "";
+    if (dom.cfgLojaCidade) dom.cfgLojaCidade.value = l.cidade || "";
+    if (dom.cfgLojaTempoEntrega) dom.cfgLojaTempoEntrega.value = l.tempo_estimado_entrega || "30 a 50 min";
+    if (dom.cfgLojaEndereco) dom.cfgLojaEndereco.value = l.endereco_texto || "";
+    if (dom.cfgLogoUrl) dom.cfgLogoUrl.value = l.logo_url || "";
+
+    const pColor = normalizeHexColor(l.cor_primaria, "#16a34a");
+    const sColor = normalizeHexColor(l.cor_secundaria, "#f59e0b");
+    if (dom.cfgCorPrimaria) dom.cfgCorPrimaria.value = pColor;
+    if (dom.cfgCorPrimariaPicker) dom.cfgCorPrimariaPicker.value = pColor;
+    if (dom.cfgCorSecundaria) dom.cfgCorSecundaria.value = sColor;
+    if (dom.cfgCorSecundariaPicker) dom.cfgCorSecundariaPicker.value = sColor;
+
+    if (dom.cfgTaxaEntrega) dom.cfgTaxaEntrega.value = l.taxa_entrega_fixa ?? 0;
+    if (dom.cfgPedidoMinimo) dom.cfgPedidoMinimo.value = l.pedido_minimo ?? 0;
+    if (dom.cfgFreteGratisAcima) {
+      dom.cfgFreteGratisAcima.value = l.frete_gratis_acima_de ?? "";
+    }
+    if (dom.cfgAceitaRetirada) dom.cfgAceitaRetirada.checked = l.aceita_retirada !== false;
+    if (dom.cfgMensagemFechado) dom.cfgMensagemFechado.value = l.mensagem_fechado || "";
+    if (dom.cfgAceitaEntregaPag) dom.cfgAceitaEntregaPag.checked = l.aceita_pagamento_na_entrega !== false;
+
+    if (dom.cfgMpPublicKey) dom.cfgMpPublicKey.value = l.mp_public_key || "";
+    if (dom.cfgMpAccessToken) dom.cfgMpAccessToken.value = l.mp_access_token || "";
+    if (dom.cfgMpWebhookSecret) dom.cfgMpWebhookSecret.value = l.mp_webhook_secret || "";
+    if (dom.cfgNtfyTopic) dom.cfgNtfyTopic.value = l.ntfy_topic || "";
+
+    if (dom.cfgTokenStatusBadge) {
+      const configured = String(l.mp_access_token || "").trim().length > 10;
+      dom.cfgTokenStatusBadge.textContent = configured ? "Token Configurado" : "Não configurado";
+      dom.cfgTokenStatusBadge.className = `badge ${configured ? "badge-pago" : "badge-pendente"}`;
+    }
+  }
+
+  async function handleSaveLojaSettings(e) {
+    e.preventDefault();
+    const client = window.supabaseClient;
+    if (!client || !currentLoja || !currentSession?.user) return;
+
+    if (dom.btnSaveLojaSettings) dom.btnSaveLojaSettings.disabled = true;
+
+    try {
+      let logoUrl = String(dom.cfgLogoUrl?.value || "").trim();
+      const logoFile = dom.cfgLogoFile?.files?.[0];
+      if (logoFile) {
+        logoUrl = await uploadImageToTenantBucket(logoFile, "logo");
+      }
+
+      const freeThresholdRaw = String(dom.cfgFreteGratisAcima?.value || "").trim();
+      const nextSlug = slugify(dom.cfgLojaSlug?.value || currentLoja.slug);
+      if (!nextSlug) {
+        throw new Error("O slug da URL não pode ficar vazio.");
+      }
+
+      const payload = {
+        nome: String(dom.cfgLojaNome?.value || "").trim(),
+        slug: nextSlug,
+        slogan: String(dom.cfgLojaSlogan?.value || "").trim(),
+        whatsapp: String(dom.cfgLojaWhatsapp?.value || "").trim(),
+        instagram: String(dom.cfgLojaInstagram?.value || "").trim(),
+        cidade: String(dom.cfgLojaCidade?.value || "").trim(),
+        tempo_estimado_entrega: String(dom.cfgLojaTempoEntrega?.value || "30 a 50 min").trim(),
+        endereco_texto: String(dom.cfgLojaEndereco?.value || "").trim(),
+        logo_url: logoUrl,
+        cor_primaria: normalizeHexColor(dom.cfgCorPrimaria?.value, "#16a34a"),
+        cor_secundaria: normalizeHexColor(dom.cfgCorSecundaria?.value, "#f59e0b"),
+        taxa_entrega_fixa: Math.max(0, Number(dom.cfgTaxaEntrega?.value || 0)),
+        pedido_minimo: Math.max(0, Number(dom.cfgPedidoMinimo?.value || 0)),
+        frete_gratis_acima_de: freeThresholdRaw ? Math.max(0, Number(freeThresholdRaw)) : null,
+        aceita_retirada: Boolean(dom.cfgAceitaRetirada?.checked),
+        mensagem_fechado: String(dom.cfgMensagemFechado?.value || "").trim(),
+        aceita_pagamento_na_entrega: Boolean(dom.cfgAceitaEntregaPag?.checked),
+        mp_public_key: String(dom.cfgMpPublicKey?.value || "").trim(),
+        mp_access_token: String(dom.cfgMpAccessToken?.value || "").trim(),
+        mp_webhook_secret: String(dom.cfgMpWebhookSecret?.value || "").trim(),
+        ntfy_topic: String(dom.cfgNtfyTopic?.value || "").trim()
+      };
+
+      const { data, error } = await client
+        .from("lojas")
+        .update(payload)
+        .eq("id", currentLoja.id)
+        .eq("owner_id", currentSession.user.id)
+        .select("*")
+        .single();
+
+      if (error) throw error;
+
+      ownerLojas = ownerLojas.map((l) => (l.id === data.id ? data : l));
+      await selectActiveStore(data.id);
+      showToast("Configurações salvas!", "As regras e credenciais da sua loja foram atualizadas.", "success");
+    } catch (err) {
+      showToast("Erro ao salvar configurações", err.message, "error");
+    } finally {
+      if (dom.btnSaveLojaSettings) dom.btnSaveLojaSettings.disabled = false;
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // EVENTOS DO PAINEL
+  // --------------------------------------------------------------------------
+
+  function bindEvents() {
+    dom.btnToggleAuthMode?.addEventListener("click", toggleAuthMode);
+    dom.loginForm?.addEventListener("submit", handleAuthSubmit);
+    dom.btnLogout?.addEventListener("click", handleLogout);
+    dom.btnOnboardingLogout?.addEventListener("click", handleLogout);
+
+    // Onboarding slug automático
+    dom.onbNome?.addEventListener("input", () => {
+      if (dom.onbSlug && !dom.onbSlug.dataset.manual) {
+        dom.onbSlug.value = slugify(dom.onbNome.value);
+      }
+    });
+    dom.onbSlug?.addEventListener("input", () => {
+      dom.onbSlug.dataset.manual = "1";
+    });
+    dom.onbWhatsapp?.addEventListener("input", (e) => {
+      e.target.value = maskPhone(e.target.value);
+    });
+    dom.onboardingLojaForm?.addEventListener("submit", handleOnboardingSubmit);
+
+    // Troca de loja (multi-lojas por dono)
+    dom.adminStoreSwitcher?.addEventListener("change", (e) => {
+      selectActiveStore(e.target.value);
+    });
+
+    dom.btnStoreOpenToggle?.addEventListener("click", toggleStoreOpenStatus);
+
+    dom.btnCopyStoreUrl?.addEventListener("click", async () => {
+      const url = dom.storePublicUrlPreview?.textContent || "";
+      if (await copyToClipboard(url)) {
+        showToast("Link copiado!", "Envie este endereço para os clientes da sua loja.", "success");
+      }
+    });
+
+    // Abas
+    document.querySelectorAll(".admin-tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const target = btn.getAttribute("data-tab");
+        document.querySelectorAll(".admin-tab-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+
+        dom.tabProdutos?.classList.toggle("hidden", target !== "produtos");
+        document.getElementById("tabProdutos")?.classList.toggle("hidden", target !== "produtos");
+        document.getElementById("tabCategorias")?.classList.toggle("hidden", target !== "categorias");
+        document.getElementById("tabPedidos")?.classList.toggle("hidden", target !== "pedidos");
+        document.getElementById("tabLojaConfig")?.classList.toggle("hidden", target !== "lojaConfig");
+      });
+    });
+
+    // Produtos e Variações
+    dom.btnAddVariation?.addEventListener("click", () => addVariationRow(""));
+    document.querySelectorAll("[data-preset-var]").forEach((btn) => {
+      btn.addEventListener("click", () => addVariationRow(btn.getAttribute("data-preset-var") || ""));
+    });
+
+    dom.variationEditorList?.addEventListener("input", (e) => {
+      const idx = Number(e.target.getAttribute("data-var-idx"));
+      const field = e.target.getAttribute("data-var-field");
+      if (!Number.isInteger(idx) || !field || !editorVariations[idx]) return;
+      editorVariations[idx][field] = e.target.value;
+    });
+
+    dom.variationEditorList?.addEventListener("click", (e) => {
+      const rmBtn = e.target.closest("[data-var-remove]");
+      if (!rmBtn) return;
+      const idx = Number(rmBtn.getAttribute("data-var-remove"));
+      editorVariations.splice(idx, 1);
+      renderVariationEditor();
+    });
+
+    dom.prodImageUrl?.addEventListener("input", () => {
+      const url = dom.prodImageUrl.value.trim();
+      if (isSafeImageUrl(url) && dom.imagePreviewImg && dom.imagePreviewBox) {
+        dom.imagePreviewImg.src = url;
+        dom.imagePreviewBox.classList.remove("hidden");
+      } else {
+        dom.imagePreviewBox?.classList.add("hidden");
+      }
+    });
+
+    dom.productForm?.addEventListener("submit", handleSaveProduct);
+    dom.btnCancelEdit?.addEventListener("click", resetProductForm);
+    dom.adminSearchProd?.addEventListener("input", renderProductsList);
+
+    dom.adminProductsList?.addEventListener("click", async (e) => {
+      const editBtn = e.target.closest("[data-edit-prod]");
+      if (editBtn) {
+        populateProductForm(editBtn.getAttribute("data-edit-prod"));
+        return;
+      }
+
+      const delBtn = e.target.closest("[data-del-prod]");
+      if (delBtn) {
+        const pid = delBtn.getAttribute("data-del-prod");
+        const ok = await showConfirm({
+          title: "Excluir produto",
+          message: "Tem certeza que deseja remover este produto permanentemente?",
+          confirmText: "Excluir",
+          danger: true
+        });
+        if (!ok) return;
+
+        const { error } = await window.supabaseClient
+          .from("produtos")
+          .delete()
+          .eq("id", pid)
+          .eq("loja_id", currentLoja.id);
+
+        if (error) {
+          showToast("Erro ao excluir", error.message, "error");
+        } else {
+          showToast("Produto excluído", "", "success");
+          await loadProducts();
+        }
+      }
+    });
+
+    // Categorias
+    dom.categoryForm?.addEventListener("submit", handleSaveCategory);
+    dom.btnSeedPetCategories?.addEventListener("click", seedDefaultPetCategories);
+    dom.adminCategoriesList?.addEventListener("click", async (e) => {
+      const delBtn = e.target.closest("[data-del-cat]");
+      if (!delBtn) return;
+      const cid = delBtn.getAttribute("data-del-cat");
+      const { error } = await window.supabaseClient
+        .from("categorias")
+        .delete()
+        .eq("id", cid)
+        .eq("loja_id", currentLoja.id);
+
+      if (error) showToast("Erro ao excluir categoria", error.message, "error");
+      else await loadCategories();
+    });
+
+    // Pedidos
+    dom.adminOrderStatusFilter?.addEventListener("change", renderOrdersList);
+    dom.btnRefreshOrders?.addEventListener("click", loadOrders);
+
+    dom.adminOrdersList?.addEventListener("change", async (e) => {
+      const sel = e.target.closest("[data-order-status]");
+      if (!sel) return;
+      const orderId = sel.getAttribute("data-order-status");
+      const nextStatus = sel.value;
+
+      const { error } = await window.supabaseClient
+        .from("pedidos")
+        .update({ status: nextStatus })
+        .eq("id", orderId)
+        .eq("loja_id", currentLoja.id);
+
+      if (error) {
+        showToast("Erro ao atualizar pedido", error.message, "error");
+      } else {
+        showToast("Status atualizado!", formatOrderStatusLabel(nextStatus), "success");
+        await loadOrders();
+      }
+    });
+
+    dom.adminOrdersList?.addEventListener("click", async (e) => {
+      const syncBtn = e.target.closest("[data-sync-mp]");
+      if (!syncBtn || !currentLoja) return;
+      const paymentId = syncBtn.getAttribute("data-sync-mp");
+      const protocolo = syncBtn.getAttribute("data-sync-proto");
+      syncBtn.disabled = true;
+
+      try {
+        const res = await fetchJSON(
+          `/api/create-payment?loja_id=${encodeURIComponent(currentLoja.id)}&paymentId=${encodeURIComponent(paymentId)}&protocolo=${encodeURIComponent(protocolo)}`
+        );
+        showToast("Mercado Pago consultado", `Status atual: ${res.status}`, "info");
+        await loadOrders();
+      } catch (err) {
+        showToast("Erro ao sincronizar", err.message, "error");
+      } finally {
+        syncBtn.disabled = false;
+      }
+    });
+
+    // Configurações da Loja & Cores & Token
+    dom.cfgCorPrimariaPicker?.addEventListener("input", () => {
+      if (dom.cfgCorPrimaria) dom.cfgCorPrimaria.value = dom.cfgCorPrimariaPicker.value;
+    });
+    dom.cfgCorPrimaria?.addEventListener("input", () => {
+      const norm = normalizeHexColor(dom.cfgCorPrimaria.value, "#16a34a");
+      if (dom.cfgCorPrimariaPicker) dom.cfgCorPrimariaPicker.value = norm;
+    });
+
+    dom.cfgCorSecundariaPicker?.addEventListener("input", () => {
+      if (dom.cfgCorSecundaria) dom.cfgCorSecundaria.value = dom.cfgCorSecundariaPicker.value;
+    });
+    dom.cfgCorSecundaria?.addEventListener("input", () => {
+      const norm = normalizeHexColor(dom.cfgCorSecundaria.value, "#f59e0b");
+      if (dom.cfgCorSecundariaPicker) dom.cfgCorSecundariaPicker.value = norm;
+    });
+
+    dom.btnToggleTokenVis?.addEventListener("click", () => {
+      if (!dom.cfgMpAccessToken) return;
+      const isPass = dom.cfgMpAccessToken.type === "password";
+      dom.cfgMpAccessToken.type = isPass ? "text" : "password";
+      dom.btnToggleTokenVis.textContent = isPass ? "Ocultar" : "Mostrar";
+    });
+
+    dom.lojaSettingsForm?.addEventListener("submit", handleSaveLojaSettings);
+  }
+
+  async function init() {
+    cacheDOM();
+    bindEvents();
+
+    const client = window.supabaseClient;
+    if (!client) {
+      showAuthScreen();
+      return;
+    }
+
+    const { data } = await client.auth.getSession();
+    if (data?.session) {
+      currentSession = data.session;
+      await loadOwnerStoresAndEnter();
+    } else {
+      showAuthScreen();
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", init);
+})();

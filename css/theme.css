@@ -1,0 +1,193 @@
+/* ==========================================================================
+   THEME MASTER WHITE-LABEL — VARIÁVEIS GLOBAIS (:root)
+   Para trocar a identidade visual de um novo cliente, edite apenas este arquivo.
+   ========================================================================== */
+
+:root {
+  /* ------------------------------------------------------------------------
+     PRESET ATIVO: CASA DE RAÇÃO / PET SHOP & COMÉRCIO DE BAIRRO
+     (Fundo escuro moderno de alto contraste + Âmbar/Laranja vibrante)
+     ------------------------------------------------------------------------ */
+
+  /* Superfícies e Fundos */
+  --bg-main: #0C1017;
+  --bg-section-alt: #101620;
+  --bg-footer: #080B10;
+  --bg-card: #151C26;
+  --bg-card-elevated: #1C2533;
+  --bg-input: #0F141C;
+  --bg-header: rgba(12, 16, 23, 0.92);
+  --bg-category-bar: rgba(21, 28, 38, 0.78);
+  --bg-cart-footer: #111720;
+  --bg-toast: rgba(21, 28, 38, 0.96);
+  --bg-backdrop: rgba(5, 8, 12, 0.86);
+  --bg-drawer-overlay: rgba(0, 0, 0, 0.72);
+  --bg-photo: #FFFFFF;
+  --bg-admin-thumb: #1E2736;
+  --bg-surface-subtle: rgba(255, 255, 255, 0.03);
+  --bg-surface-soft: rgba(255, 255, 255, 0.04);
+  --bg-surface-hover: rgba(255, 255, 255, 0.06);
+  --bg-surface-strong: rgba(255, 255, 255, 0.08);
+  --bg-surface-active: rgba(255, 255, 255, 0.12);
+
+  /* Cores Principais da Marca (Dinâmicas por loja via StoreContext) */
+  --cor-primaria: #16a34a;
+  --cor-secundaria: #f59e0b;
+  --color-primary-rgb: 22, 163, 74;
+  --color-accent-rgb: 245, 158, 11;
+
+  --color-primary: var(--cor-primaria);
+  --color-primary-hover: #15803d;
+  --color-primary-soft: rgba(var(--color-primary-rgb), 0.18);
+  --color-primary-border: rgba(var(--color-primary-rgb), 0.55);
+  --color-accent: var(--cor-secundaria);
+  --color-accent-soft: rgba(var(--color-accent-rgb), 0.15);
+  --color-accent-border: rgba(var(--color-accent-rgb), 0.38);
+  --color-glow: rgba(var(--color-accent-rgb), 0.32);
+
+  /* Gradientes de Marca e Seções */
+  --bg-trust-bar: linear-gradient(90deg, #151D2A, #1E293B, #151D2A);
+  --bg-hero:
+    radial-gradient(circle at 80% 25%, var(--color-accent-soft), transparent 45%),
+    radial-gradient(circle at 15% 80%, var(--color-primary-soft), transparent 45%),
+    var(--bg-main);
+  --bg-product-placeholder: radial-gradient(circle at center, #1F2937 0%, #10151E 100%);
+  --bg-badge-radial: radial-gradient(circle, #263244, #10151E);
+  --bg-admin-login:
+    radial-gradient(circle at 50% 20%, var(--color-accent-soft), transparent 55%),
+    var(--bg-main);
+  --gradient-primary: linear-gradient(135deg, var(--color-primary), var(--color-primary-hover));
+  --gradient-primary-hover: linear-gradient(135deg, var(--color-accent), var(--color-primary));
+  --gradient-progress: linear-gradient(90deg, var(--color-primary), var(--color-accent));
+
+  /* Textos e Fontes */
+  --text-main: #F8FAFC;
+  --text-on-primary: #FFFFFF;
+  --text-muted: #94A3B8;
+  --text-trust-bar: #F1F5F9;
+  --font-heading: 'Montserrat', sans-serif;
+  --font-body: 'Plus Jakarta Sans', sans-serif;
+
+  /* Bordas e Raios de Borda */
+  --border-subtle: rgba(251, 146, 60, 0.24);
+  --border-light: rgba(255, 255, 255, 0.09);
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-pill: 999px;
+
+  /* Cores de Status (Sucesso, Alerta, Erro e WhatsApp) */
+  --color-success: #10B981;
+  --color-success-light: #6EE7B7;
+  --color-success-soft: rgba(16, 185, 129, 0.16);
+  --color-success-border: rgba(16, 185, 129, 0.48);
+  --gradient-success: linear-gradient(90deg, #059669, #34D399);
+
+  --color-warning: #F59E0B;
+  --color-warning-light: #FCD34D;
+  --color-warning-soft: rgba(245, 158, 11, 0.18);
+  --color-warning-border: rgba(245, 158, 11, 0.48);
+  --gradient-warning: linear-gradient(90deg, #D97706, #FBBF24);
+
+  --color-danger: #EF4444;
+  --color-danger-light: #FCA5A5;
+  --color-danger-soft: rgba(239, 68, 68, 0.18);
+  --color-danger-border: rgba(239, 68, 68, 0.55);
+
+  --color-whatsapp: #128C7E;
+  --color-whatsapp-hover: #0E7266;
+  --color-whatsapp-btn-bg: #15803D;
+  --color-whatsapp-btn-border: #22C55E;
+
+  /* Paleta de Selos de Produto (Badges independentes do tema) */
+  --tag-default-bg: rgba(12, 16, 23, 0.88);
+  --tag-pink-bg: rgba(31, 12, 24, 0.92);
+  --tag-pink-border: rgba(244, 114, 182, 0.65);
+  --tag-pink-text: #F472B6;
+
+  --tag-emerald-bg: rgba(6, 78, 59, 0.94);
+  --tag-emerald-border: rgba(52, 211, 153, 0.7);
+  --tag-emerald-text: #6EE7B7;
+
+  --tag-amber-bg: rgba(120, 53, 15, 0.95);
+  --tag-amber-border: rgba(251, 191, 36, 0.75);
+  --tag-amber-text: #FDE68A;
+
+  --tag-crimson-bg: rgba(185, 28, 28, 0.95);
+  --tag-crimson-border: rgba(252, 165, 165, 0.65);
+  --tag-crimson-text: #FFFFFF;
+
+  --tag-purple-bg: rgba(88, 28, 135, 0.94);
+  --tag-purple-border: rgba(192, 132, 252, 0.7);
+  --tag-purple-text: #E9D5FF;
+
+  --tag-gold-bg: rgba(66, 32, 6, 0.95);
+  --tag-gold-border: rgba(250, 204, 21, 0.78);
+  --tag-gold-text: #FDE047;
+
+  --tag-cyan-bg: rgba(8, 51, 68, 0.94);
+  --tag-cyan-border: rgba(34, 211, 238, 0.7);
+  --tag-cyan-text: #A5F3FC;
+
+  --tag-out-bg: rgba(24, 24, 27, 0.94);
+  --tag-out-border: rgba(239, 68, 68, 0.7);
+  --tag-out-text: #FCA5A5;
+
+  /* Sombras e Efeitos */
+  --shadow-logo-title: 0 0 12px rgba(234, 88, 12, 0.35);
+  --shadow-btn-primary: 0 6px 20px rgba(234, 88, 12, 0.32);
+  --shadow-btn-hover: 0 8px 25px var(--color-glow);
+  --shadow-focus: 0 0 0 3px var(--color-accent-soft);
+  --shadow-glow-sm: 0 0 14px var(--color-glow);
+  --shadow-glow-md: 0 0 20px var(--color-glow);
+  --shadow-card-hover: 0 12px 30px rgba(251, 146, 60, 0.14);
+  --shadow-hero-card: 0 20px 50px rgba(0, 0, 0, 0.55);
+  --shadow-modal: 0 24px 60px rgba(0, 0, 0, 0.82);
+  --shadow-confirm: 0 24px 60px rgba(0, 0, 0, 0.8), 0 0 32px var(--color-accent-soft);
+  --shadow-danger-glow: 0 0 18px rgba(239, 68, 68, 0.42);
+  --shadow-float: 0 10px 25px rgba(0, 0, 0, 0.45);
+  --shadow-tag: 0 4px 12px rgba(0, 0, 0, 0.4);
+  --shadow-toast: 0 16px 40px rgba(0, 0, 0, 0.72), 0 0 22px var(--color-accent-soft);
+  --shadow-toast-success: 0 16px 40px rgba(0, 0, 0, 0.72), 0 0 22px rgba(16, 185, 129, 0.18);
+  --shadow-toast-error: 0 16px 40px rgba(0, 0, 0, 0.72), 0 0 24px rgba(239, 68, 68, 0.25);
+  --shadow-toast-warning: 0 16px 40px rgba(0, 0, 0, 0.72), 0 0 20px rgba(245, 158, 11, 0.16);
+
+  /* Aliases de Retrocompatibilidade */
+  --cherry-primary: var(--color-primary);
+  --neon-pink: var(--color-accent);
+  --neon-glow: var(--color-glow);
+  --success-green: var(--color-success);
+}
+
+/* ==========================================================================
+   PRESETS ALTERNATIVOS PRONTOS (Descomente para trocar o nicho em segundos)
+   ==========================================================================
+
+   [PRESET FOOD / HAMBURGUERIA / PIZZARIA]
+   --bg-main: #0F0A0A;
+   --bg-card: #1A1111;
+   --bg-input: #140C0C;
+   --color-primary: #DC2626;
+   --color-primary-hover: #B91C1C;
+   --color-accent: #FBBF24;
+   --color-glow: rgba(251, 191, 36, 0.28);
+
+   [PRESET FARMÁCIA / EMPÓRIO NATURAL / PET VERDE]
+   --bg-main: #0A1210;
+   --bg-card: #111F1B;
+   --bg-input: #0D1714;
+   --color-primary: #059669;
+   --color-primary-hover: #047857;
+   --color-accent: #34D399;
+   --color-glow: rgba(52, 211, 153, 0.28);
+
+   [PRESET BOUTIQUE / MODA / COSMÉTICOS]
+   --bg-main: #0B0709;
+   --bg-card: #160D12;
+   --bg-input: #11090E;
+   --color-primary: #D90429;
+   --color-primary-hover: #A4001D;
+   --color-accent: #FF1E8A;
+   --color-glow: rgba(255, 30, 138, 0.35);
+   ========================================================================== */

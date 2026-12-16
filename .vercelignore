@@ -1,0 +1,6 @@
+database/
+supabase/
+docs/
+.vscode/
+.env
+.env.*

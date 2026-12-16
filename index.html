@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PetDelivery SaaS | Casas de Ração e Pet Shops Locais</title>
+  <meta name="theme-color" content="#16a34a" id="metaThemeColor" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/x-icon" href="assets/img/favicon.ico" />
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/img/favicon-32x32.png" />
+  <link rel="icon" type="image/png" sizes="16x16" href="assets/img/favicon-16x16.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/img/apple-touch-icon.png" />
+
+  <!-- Open Graph / WhatsApp -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="PetDelivery SaaS" />
+  <meta property="og:locale" content="pt_BR" />
+  <meta property="og:title" content="Casa de Ração &amp; Pet Shop Local | Delivery Rápido" />
+  <meta property="og:description" content="Rações, petiscos, areias higiênicas e acessórios com entrega rápida via motoboy ou retirada grátis na loja." />
+  <meta property="og:image" content="assets/img/android-chrome-512x512.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="description" content="Rações, petiscos, higiene e acessórios com entrega rápida via motoboy ou retirada grátis na loja." />
+
+  <script id="storeJsonLd" type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "PetStore",
+    "name": "PetDelivery SaaS",
+    "description": "Plataforma multi-lojas para casas de ração e pet shops locais.",
+    "address": {
+      "@type": "PostalAddress",
+      "addressCountry": "BR"
+    }
+  }
+  </script>
+  <script id="catalogJsonLd" type="application/ld+json"></script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/theme.css" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+
+  <!-- TELA ELEGANTE DE LOJA NÃO ENCONTRADA OU SEM PARÂMETRO ?loja= -->
+  <section id="storeNotFoundView" class="store-not-found-wrap" hidden>
+    <div class="store-not-found-card">
+      <div class="store-not-found-icon">🐾</div>
+      <h1 id="storeNotFoundTitle">Loja não encontrada</h1>
+      <p id="storeNotFoundMessage">
+        Acesse usando o link completo com o código da loja (ex: <code>?loja=racoes-silva</code>) ou digite o código abaixo.
+      </p>
+      <form id="storeSlugFinderForm" class="store-slug-finder-form">
+        <input
+          type="text"
+          id="storeSlugFinderInput"
+          placeholder="Ex: racoes-silva"
+          autocomplete="off"
+          required
+        />
+        <button type="submit" class="btn btn-primary">Abrir Loja</button>
+      </form>
+      <a href="admin.html" class="store-not-found-admin-link">É lojista? Acessar Painel Administrativo</a>
+    </div>
+  </section>
+
+  <!-- CONTAINER PRINCIPAL DA LOJA ATIVA -->
+  <div id="storeMainApp">
+    <!-- BARRA SUPERIOR DE DESTAQUES -->
+    <div id="topTrustBar" class="top-trust-bar">
+      <div id="trustBarInner" class="container trust-bar-inner">
+        <span>
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v3"/><rect x="9" y="11" width="14" height="10" rx="2"/><circle cx="12.5" cy="18.5" r="1.5"/><circle cx="19.5" cy="18.5" r="1.5"/></svg>
+          <span id="trustBarText1">Entrega rápida via motoboy</span>
+        </span>
+        <span>
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+          <span id="trustBarText2">Retire grátis no balcão</span>
+        </span>
+        <span>
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+          <span id="trustBarText3">Pix, Cartão Online ou na Entrega</span>
+        </span>
+      </div>
+    </div>
+
+    <!-- BANNER DE EXPEDIENTE / LOJA FECHADA -->
+    <div id="storeClosedBanner" class="store-closed-banner hidden" role="alert">
+      <div class="container store-closed-inner">
+        <span>🔒</span>
+        <span id="storeClosedBannerText">No momento estamos fechados para novos pedidos. Voltamos em breve!</span>
+      </div>
+    </div>
+
+    <!-- CABEÇALHO PRINCIPAL -->
+    <header class="site-header">
+      <div class="container header-inner">
+        <a href="#" id="brandLogoLink" class="brand-logo" aria-label="Início da Loja">
+          <img
+            id="brandLogoImg"
+            src=""
+            alt="Logo da Loja"
+            width="58"
+            height="58"
+            decoding="async"
+            class="logo-img hidden"
+          />
+          <div id="logoFallback" class="logo-fallback" style="display:flex;">
+            <span id="logoFallbackIcon" class="logo-icon-circle">🐾</span>
+            <div class="logo-text-group">
+              <span id="logoFallbackTitle" class="logo-title">Casa de Ração</span>
+              <span id="logoFallbackSub" class="logo-sub">PET SHOP &amp; DELIVERY</span>
+            </div>
+          </div>
+        </a>
+
+        <div class="search-box">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          </svg>
+          <input type="search" id="searchInput" placeholder="Buscar rações, marcas, petiscos..." autocomplete="off" />
+        </div>
+
+        <button id="openCartBtn" type="button" class="cart-trigger" aria-label="Abrir carrinho de compras">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/>
+          </svg>
+          <span id="cartTriggerLabel" class="cart-trigger-label">Carrinho</span>
+          <span id="cartBadge" class="cart-badge">0</span>
+        </button>
+      </div>
+
+      <nav class="category-bar" aria-label="Categorias de produtos">
+        <div class="container">
+          <ul id="categoryNav" class="category-list">
+            <li><button type="button" class="cat-btn active" data-category="Todos">Todos os Produtos</button></li>
+          </ul>
+        </div>
+      </nav>
+    </header>
+
+    <!-- BANNER PRINCIPAL (HERO) -->
+    <section id="heroSection" class="hero-section">
+      <div class="container hero-grid">
+        <div class="hero-content">
+          <span id="heroPill" class="hero-pill">DELIVERY LOCAL • CASA DE RAÇÃO</span>
+          <h1 id="heroTitle">A ração do seu pet entregue rapidinho na sua porta.</h1>
+          <p id="heroSubtitle">
+            Rações selecionadas, pacotes fechados ou granel, petiscos e higiene pet com entrega local por motoboy.
+          </p>
+          <div class="hero-cta-row">
+            <a href="#catalogo" class="btn btn-primary">Ver Produtos</a>
+            <a href="#diferenciais-loja" class="btn btn-outline">Como funciona a entrega?</a>
+          </div>
+        </div>
+
+        <div class="hero-highlight-card">
+          <div id="heroCardBadge" class="highlight-badge">ENTREGA LOCAL</div>
+          <h3 id="heroCardTitle">Informações desta Loja</h3>
+          <ul id="heroCardList" class="highlight-list">
+            <li id="heroDeliveryRule"><strong>Entrega Motoboy:</strong> consulte a taxa fixa abaixo.</li>
+            <li id="heroMinOrderRule"><strong>Pedido mínimo:</strong> sem valor mínimo.</li>
+            <li id="heroPaymentRule"><strong>Pagamento flexível:</strong> online ou na entrega.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- VITRINE DE PRODUTOS -->
+    <main id="catalogo" class="catalog-section">
+      <div class="container">
+        <!-- ATALHO RÁPIDO: PEDIR NOVAMENTE -->
+        <div id="repeatOrderBar" class="repeat-order-bar hidden">
+          <div class="repeat-order-inner">
+            <div class="repeat-order-info">
+              <strong>🔁 Comprar de novo em 1 clique</strong>
+              <span id="repeatOrderSummary">Recarregue seu último pedido para o carrinho.</span>
+            </div>
+            <button type="button" id="btnRepeatOrderTop" class="btn btn-outline btn-sm">
+              🔁 Pedir Novamente
+            </button>
+          </div>
+        </div>
+
+        <div class="catalog-toolbar">
+          <div>
+            <h2 id="catalogHeading">Destaques da Loja</h2>
+            <p id="resultsCount" class="results-subtitle">Carregando vitrine...</p>
+          </div>
+
+          <div class="sort-wrapper">
+            <label for="sortSelect">Ordenar por:</label>
+            <select id="sortSelect">
+              <option value="featured">Mais Recentes</option>
+              <option value="price-asc">Menor Preço</option>
+              <option value="price-desc">Maior Preço</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="productsGrid" class="products-grid"></div>
+
+        <div id="emptyState" class="empty-state hidden">
+          <h3>Nenhum produto encontrado</h3>
+          <p>Tente buscar por outro termo ou limpe o filtro de categoria.</p>
+          <button id="btnResetFilters" type="button" class="btn btn-primary">Ver todos os produtos</button>
+        </div>
+      </div>
+    </main>
+
+    <!-- DIFERENCIAIS DA LOJA -->
+    <section id="diferenciais-loja" class="benefits-section">
+      <div class="container">
+        <div class="section-header-center">
+          <span class="hero-pill">COMPROMISSO COM SEU PET</span>
+          <h2 id="benefitsTitle">Nutrição de qualidade e entrega rápida no seu endereço</h2>
+        </div>
+        <div id="benefitsGrid" class="benefits-grid"></div>
+      </div>
+    </section>
+
+    <!-- RODAPÉ -->
+    <footer class="site-footer">
+      <div class="container footer-grid">
+        <div>
+          <h3 id="footerBrand" class="footer-brand">Casa de Ração</h3>
+          <p id="footerTagline" class="footer-tagline">Nutrição • Cuidado • Entrega Rápida</p>
+          <p id="footerAboutText" class="footer-text">
+            Atendimento dedicado para cães, gatos, aves e roedores com entrega local rápida.
+          </p>
+          <p id="footerAddressText" class="footer-text" style="margin-top:10px;"></p>
+        </div>
+
+        <div>
+          <h4>Atendimento &amp; Políticas</h4>
+          <ul class="footer-links">
+            <li id="footerWhatsappRow">
+              <strong>WhatsApp:</strong>
+              <a id="footerWhatsappLink" href="#" target="_blank" rel="noopener noreferrer" class="link-success">Atendimento</a>
+            </li>
+            <li id="footerInstagramRow" class="hidden">
+              <strong>Instagram:</strong>
+              <a id="footerInstagramLink" href="#" target="_blank" rel="noopener noreferrer" class="link-success">@loja</a>
+            </li>
+            <li><strong>Trocas e Devoluções:</strong> Produtos lacrados podem ser trocados em até 7 dias mediante apresentação do protocolo do pedido.</li>
+            <li><strong>Privacidade (LGPD):</strong> Seus dados são utilizados exclusivamente para identificação, pagamento e entrega do seu pedido.</li>
+          </ul>
+        </div>
+
+        <div>
+          <h4>Pagamento e Entrega</h4>
+          <p id="footerPaymentText" class="footer-text">Pague online via Mercado Pago ou na entrega conforme disponibilidade da loja.</p>
+          <div style="display:flex;gap:14px;align-items:center;margin-top:12px;">
+            <a id="footerAdminLink" href="admin.html" rel="nofollow" class="btn-link-muted" style="margin-top:0;">Painel do Lojista</a>
+          </div>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <div class="container">
+          <span id="footerCopyright">© 2026 — Todos os direitos reservados.</span>
+        </div>
+      </div>
+    </footer>
+
+    <!-- MODAL DE DETALHES DO PRODUTO -->
+    <div id="productModal" class="modal-backdrop" role="dialog" aria-modal="true">
+      <div class="modal-card product-detail-modal">
+        <button id="closeProductModal" type="button" class="modal-close-btn" aria-label="Fechar detalhes">✕</button>
+        <div id="productModalBody"></div>
+      </div>
+    </div>
+
+    <!-- GAVETA LATERAL DO CARRINHO -->
+    <div id="cartOverlay" class="drawer-overlay"></div>
+    <aside id="cartDrawer" class="cart-drawer" aria-label="Carrinho de compras">
+      <div class="cart-header">
+        <h3>Seu Carrinho</h3>
+        <button id="closeCartBtn" type="button" class="modal-close-btn" aria-label="Fechar carrinho">✕</button>
+      </div>
+
+      <div id="repeatOrderCartWrap" class="repeat-order-cart-wrap hidden">
+        <button type="button" id="btnRepeatOrderCart" class="btn btn-outline btn-sm btn-full">
+          🔁 Repetir Último Pedido
+        </button>
+      </div>
+
+      <div id="cartItemsContainer" class="cart-items"></div>
+
+      <div class="cart-footer">
+        <!-- MODO DE RECEBIMENTO: MOTOBOY OU RETIRADA -->
+        <div class="shipping-box">
+          <div id="deliveryModeToggle" class="payment-pills" style="margin-bottom:8px;">
+            <label class="pay-pill">
+              <input type="radio" name="deliveryMode" value="entrega" checked />
+              <span>🛵 Entrega (Motoboy)</span>
+            </label>
+            <label id="pickupToggleLabel" class="pay-pill">
+              <input type="radio" name="deliveryMode" value="retirada" />
+              <span>🏪 Retirar na Loja (Grátis)</span>
+            </label>
+          </div>
+
+          <div id="localDeliveryFeedback" class="local-delivery-feedback">
+            Calculando regra de entrega da loja...
+          </div>
+
+          <div id="pickupInfoBox" class="cep-result hidden">
+            🏪 <strong>Retirada Grátis na Loja</strong><br />
+            <span id="pickupAddressText">Combine a retirada diretamente após confirmar o pedido.</span>
+          </div>
+
+          <div id="minOrderWarningBox" class="min-order-warning hidden"></div>
+        </div>
+
+        <!-- RESUMO DE VALORES -->
+        <div class="cart-totals">
+          <div class="total-row">
+            <span>Subtotal</span>
+            <span id="subtotalValue">R$ 0,00</span>
+          </div>
+          <div class="total-row">
+            <span>Taxa de Entrega</span>
+            <span id="shippingValue">R$ 0,00</span>
+          </div>
+          <div class="total-row grand-total">
+            <span>Total</span>
+            <span id="totalValue">R$ 0,00</span>
+          </div>
+        </div>
+
+        <button id="btnGoCheckout" type="button" class="btn btn-primary btn-full" disabled>
+          Finalizar Pedido
+        </button>
+      </div>
+    </aside>
+
+    <!-- MODAL DE CHECKOUT INTEGRADO -->
+    <div id="checkoutModal" class="modal-backdrop" role="dialog" aria-modal="true">
+      <div class="modal-card checkout-modal-card">
+        <button id="closeCheckoutModal" type="button" class="modal-close-btn" aria-label="Fechar checkout">✕</button>
+
+        <!-- ETAPA 1: DADOS DO CLIENTE, ENDEREÇO LOCAL E FORMA DE PAGAMENTO -->
+        <div id="checkoutStep1">
+          <div class="checkout-header">
+            <span class="hero-pill">ETAPA 1 DE 2 • IDENTIFICAÇÃO E ENTREGA</span>
+            <h2 id="checkoutStep1Title">Dados para Entrega Local</h2>
+            <p id="checkoutStep1Desc">Preencha seus dados e o endereço completo para o motoboy entregar.</p>
+          </div>
+
+          <form id="checkoutForm" class="checkout-form">
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label for="custName">Nome Completo *</label>
+                <input type="text" id="custName" required placeholder="Seu nome e sobrenome" />
+              </div>
+              <div class="form-group">
+                <label id="custCpfLabel" for="custCpf">CPF *</label>
+                <input type="text" id="custCpf" required placeholder="000.000.000-00" maxlength="14" />
+              </div>
+            </div>
+
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label for="custWhatsapp">WhatsApp *</label>
+                <input type="tel" id="custWhatsapp" required placeholder="(11) 99999-9999" />
+              </div>
+              <div class="form-group">
+                <label id="custEmailLabel" for="custEmail">E-mail *</label>
+                <input type="email" id="custEmail" required placeholder="seuemail@exemplo.com" />
+              </div>
+            </div>
+
+            <div id="checkoutPickupNotice" class="cep-result hidden" style="margin-top:0;">
+              <strong>🏪 Retirada na Loja (Grátis)</strong><br />
+              <span id="checkoutPickupSubtext">Não precisa preencher endereço. Após a confirmação, você retira diretamente no balcão da loja.</span>
+            </div>
+
+            <!-- ENDEREÇO RÁPIDO PARA MOTOBOY -->
+            <div id="checkoutAddressFields">
+              <div class="form-grid-3">
+                <div class="form-group">
+                  <label for="checkoutCep">CEP (opcional — autopreencher)</label>
+                  <input type="text" id="checkoutCep" maxlength="9" placeholder="00000-000" inputmode="numeric" />
+                </div>
+                <div class="form-group col-span-2">
+                  <label for="checkoutStreet">Rua / Avenida *</label>
+                  <input type="text" id="checkoutStreet" required placeholder="Nome da rua ou avenida" />
+                </div>
+              </div>
+
+              <div class="form-grid-3" style="margin-top:12px;">
+                <div class="form-group">
+                  <label for="checkoutNumber">Número *</label>
+                  <input type="text" id="checkoutNumber" required placeholder="123 ou S/N" />
+                </div>
+                <div class="form-group">
+                  <label for="checkoutNeighborhood">Bairro *</label>
+                  <input type="text" id="checkoutNeighborhood" required placeholder="Seu bairro" />
+                </div>
+                <div class="form-group">
+                  <label for="checkoutComp">Complemento</label>
+                  <input type="text" id="checkoutComp" placeholder="Casa, Fundos, Apto..." />
+                </div>
+              </div>
+
+              <div class="form-group" style="margin-top:12px;">
+                <label for="checkoutReference">Ponto de Referência</label>
+                <input type="text" id="checkoutReference" maxlength="140" placeholder="Ex: Próximo à padaria, portão verde..." />
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="checkoutNotes">Observações do Pedido (opcional)</label>
+              <textarea id="checkoutNotes" rows="2" maxlength="500" placeholder="Ex: Tocar a campainha, se não atender ligar no WhatsApp..."></textarea>
+            </div>
+
+            <!-- FORMA DE PAGAMENTO HÍBRIDA -->
+            <div id="checkoutPaymentSection" class="checkout-payment-section">
+              <h4>Forma de Pagamento</h4>
+              <div id="checkoutPaymentOptions" class="checkout-payment-grid"></div>
+
+              <div id="cashChangeBox" class="cash-change-box hidden">
+                <label for="changeForInput">Precisa de troco para quanto? (R$)</label>
+                <input type="number" id="changeForInput" step="0.01" min="0" inputmode="decimal" placeholder="Ex: 100.00" />
+                <label class="checkbox-row">
+                  <input type="checkbox" id="noChangeNeeded" />
+                  <span>Não preciso de troco (tenho o valor exato)</span>
+                </label>
+                <div id="changePreviewText" class="change-preview-text hidden"></div>
+              </div>
+            </div>
+
+            <div class="checkout-summary-box">
+              <h4>Resumo do Pedido</h4>
+              <div id="checkoutSummaryItems"></div>
+              <div class="checkout-total-line">
+                <span>Total a pagar:</span>
+                <strong id="checkoutFinalTotal">R$ 0,00</strong>
+              </div>
+            </div>
+
+            <button type="submit" id="btnSubmitOrder" class="btn btn-primary btn-full">
+              Finalizar Pedido →
+            </button>
+          </form>
+        </div>
+
+        <!-- ETAPA 2: PAGAMENTO MERCADO PAGO (BRICK + PIX QR CODE) -->
+        <div id="checkoutStep2" class="hidden">
+          <div class="checkout-header">
+            <span class="hero-pill">ETAPA 2 DE 2 • PAGAMENTO SEGURO</span>
+            <h2 id="checkoutStep2Title">Pagamento Online</h2>
+            <p>Protocolo: <strong id="paymentProtocolLabel">#PED-0000</strong> <span id="checkoutStep2Extra"></span></p>
+          </div>
+
+          <div id="paymentBrick_container"></div>
+
+          <div id="pixQrView" class="pix-box hidden">
+            <h3 style="font-family:var(--font-heading);font-size:1.15rem;">Escaneie o QR Code Pix</h3>
+            <p style="font-size:0.86rem;color:var(--text-muted);margin-top:4px;">
+              Abra o aplicativo do seu banco e escolha <strong>Pix QR Code</strong> ou <strong>Pix Copia e Cola</strong>.
+            </p>
+            <img id="pixQrImage" alt="QR Code Pix" class="pix-qr-img" />
+            <textarea id="pixCopyPasteCode" rows="3" readonly class="pix-code-textarea"></textarea>
+            <button type="button" id="btnCopyPix" class="btn btn-primary btn-full">
+              Copiar Código Pix
+            </button>
+            <div class="polling-indicator">
+              <span>●</span> Aguardando confirmação automática do pagamento...
+            </div>
+          </div>
+        </div>
+
+        <!-- ETAPA 3: CONFIRMAÇÃO FINAL -->
+        <div id="checkoutSuccessView" class="checkout-success hidden">
+          <div class="success-check">✓</div>
+          <h2 id="checkoutSuccessTitle">Pedido Confirmado!</h2>
+          <p>Pedido: <strong id="orderProtocol">#PED-0000</strong></p>
+          <p id="checkoutSuccessNote" class="success-note">
+            Recebemos seu pedido com sucesso! A loja já está separando os itens para entrega.
+          </p>
+          <button id="btnFinishOrder" type="button" class="btn btn-primary">Voltar para a Loja</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- BOTÃO FLUTUANTE WHATSAPP -->
+    <a
+      id="whatsappFloatBtn"
+      href="#"
+      target="_blank"
+      rel="noopener noreferrer"
+      class="whatsapp-float"
+      aria-label="Atendimento via WhatsApp"
+    >
+      <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor">
+        <path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.582 2.128 2.182-.573c.978.58 1.911.928 3.145.929 3.178 0 5.767-2.587 5.768-5.766.001-3.187-2.575-5.77-5.764-5.771zm3.392 8.244c-.144.405-.837.774-1.17.824-.299.045-.677.063-1.092-.069-.252-.08-.575-.187-.988-.365-1.739-.751-2.874-2.502-2.961-2.617-.087-.116-.708-.94-.708-1.793s.448-1.273.607-1.446c.159-.173.346-.217.462-.217l.332.006c.106.005.249-.04.39.298.144.347.491 1.2.534 1.287.043.087.072.188.014.304-.058.116-.087.188-.173.289l-.26.304c-.087.086-.177.18-.076.354.101.174.449.741.964 1.201.662.591 1.221.774 1.394.86s.274.072.376-.043c.101-.116.433-.506.549-.68.116-.173.231-.145.39-.087s1.011.477 1.184.564.289.13.332.202c.045.072.045.419-.1.824z"/>
+      </svg>
+      <span id="whatsappFloatLabel">Dúvidas? Fale no WhatsApp</span>
+    </a>
+
+    <!-- BANNER LGPD -->
+    <div id="lgpdBanner" class="lgpd-banner hidden">
+      <div class="container lgpd-inner">
+        <p id="lgpdBannerText">
+          Utilizamos armazenamento local essencial para manter seu carrinho salvo e garantir uma navegação segura conforme a <strong>LGPD</strong>.
+        </p>
+        <button id="btnAcceptLgpd" type="button" class="btn btn-primary btn-sm">Concordar e Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://www.mercadopago.com/v2/security.js" view="checkout"></script>
+  <script src="https://sdk.mercadopago.com/js/v2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/config.js"></script>
+  <script src="js/utils.js"></script>
+  <script src="js/notify.js"></script>
+  <script src="js/store-context.js"></script>
+  <script src="js/shipping.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

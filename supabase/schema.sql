@@ -1,0 +1,425 @@
+-- ============================================================================
+-- SCHEMA MULTI-TENANT (SAAS) — PLATAFORMA DE DELIVERY LOCAL & PET SHOP
+-- Banco: Supabase (PostgreSQL + Auth + RLS + Storage)
+-- ============================================================================
+-- Execute este arquivo integralmente no SQL Editor do seu projeto Supabase.
+-- Ele cria todas as tabelas isoladas por loja_id, funções auxiliares,
+-- view pública segura (sem expor tokens secretos) e políticas de RLS/Storage.
+-- ============================================================================
+
+create extension if not exists pgcrypto;
+
+-- ----------------------------------------------------------------------------
+-- 1. FUNÇÕES UTILITÁRIAS GERAIS
+-- ----------------------------------------------------------------------------
+
+-- Atualiza automaticamente a coluna updated_at em operações de UPDATE
+create or replace function public.set_updated_at()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.updated_at = timezone('utc', now());
+  return new;
+end;
+$$;
+
+-- Converte texto para UUID sem lançar exceção quando o caminho do Storage for inválido
+create or replace function public.try_parse_uuid(p_text text)
+returns uuid
+language plpgsql
+immutable
+as $$
+begin
+  if p_text is null or trim(p_text) = '' then
+    return null;
+  end if;
+  return p_text::uuid;
+exception
+  when invalid_text_representation then
+    return null;
+end;
+$$;
+
+-- ----------------------------------------------------------------------------
+-- 2. TABELA DE LOJAS (TENANTS)
+-- ----------------------------------------------------------------------------
+
+create table if not exists public.lojas (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null references auth.users(id) on delete cascade,
+  slug text not null,
+  nome text not null,
+  slogan text not null default 'Tudo para o bem-estar e nutrição do seu pet',
+  whatsapp text not null default '',
+  instagram text not null default '',
+  endereco_texto text not null default '',
+  cidade text not null default '',
+  logo_url text not null default '',
+  cor_primaria text not null default '#16a34a',
+  cor_secundaria text not null default '#f59e0b',
+  taxa_entrega_fixa numeric(10, 2) not null default 0 check (taxa_entrega_fixa >= 0),
+  pedido_minimo numeric(10, 2) not null default 0 check (pedido_minimo >= 0),
+  frete_gratis_acima_de numeric(10, 2) check (frete_gratis_acima_de is null or frete_gratis_acima_de >= 0),
+  tempo_estimado_entrega text not null default '30 a 50 min',
+  aceita_retirada boolean not null default true,
+  aceita_pagamento_na_entrega boolean not null default true,
+  mp_public_key text not null default '',
+  mp_access_token text not null default '',
+  mp_webhook_secret text not null default '',
+  ntfy_topic text not null default '',
+  aberto boolean not null default true,
+  mensagem_fechado text not null default 'No momento estamos fechados. Confira nosso horário e volte em breve!',
+  ativo boolean not null default true,
+  created_at timestamptz not null default timezone('utc', now()),
+  updated_at timestamptz not null default timezone('utc', now()),
+  constraint lojas_slug_unique unique (slug),
+  constraint lojas_slug_format check (slug ~ '^[a-z0-9]+(?:-[a-z0-9]+)*$')
+);
+
+create index if not exists idx_lojas_owner_id on public.lojas(owner_id);
+create index if not exists idx_lojas_slug_ativo on public.lojas(slug, ativo);
+
+drop trigger if exists trg_lojas_updated_at on public.lojas;
+create trigger trg_lojas_updated_at
+  before update on public.lojas
+  for each row execute function public.set_updated_at();
+
+-- ----------------------------------------------------------------------------
+-- 3. FUNÇÕES DE SEGURANÇA (SECURITY DEFINER PARA RLS SEM VAZAR TABELA LOJAS)
+-- ----------------------------------------------------------------------------
+
+-- Verifica se o usuário autenticado é dono da loja informada
+create or replace function public.user_owns_loja(p_loja_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.lojas l
+    where l.id = p_loja_id
+      and l.owner_id = auth.uid()
+  );
+$$;
+
+-- Verifica se a loja está ativa (permite políticas públicas em categorias/produtos
+-- mesmo com acesso direto à tabela public.lojas revogado para anon)
+create or replace function public.is_loja_ativa(p_loja_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.lojas l
+    where l.id = p_loja_id
+      and l.ativo = true
+  );
+$$;
+
+revoke all on function public.user_owns_loja(uuid) from public;
+grant execute on function public.user_owns_loja(uuid) to authenticated;
+
+revoke all on function public.is_loja_ativa(uuid) from public;
+grant execute on function public.is_loja_ativa(uuid) to anon, authenticated;
+
+-- ----------------------------------------------------------------------------
+-- 4. VIEW PÚBLICA DE LOJAS (NUNCA EXPÕE mp_access_token, mp_webhook_secret OU ntfy_topic)
+-- ----------------------------------------------------------------------------
+
+drop view if exists public.lojas_publicas;
+create view public.lojas_publicas
+with (security_invoker = false)
+as
+select
+  l.id,
+  l.slug,
+  l.nome,
+  l.slogan,
+  l.whatsapp,
+  l.instagram,
+  l.endereco_texto,
+  l.cidade,
+  l.logo_url,
+  l.cor_primaria,
+  l.cor_secundaria,
+  l.taxa_entrega_fixa,
+  l.pedido_minimo,
+  l.frete_gratis_acima_de,
+  l.tempo_estimado_entrega,
+  l.aceita_retirada,
+  l.aceita_pagamento_na_entrega,
+  l.mp_public_key,
+  (
+    coalesce(length(trim(l.mp_access_token)), 0) > 10
+    and coalesce(length(trim(l.mp_public_key)), 0) > 10
+  ) as aceita_pagamento_online,
+  l.aberto,
+  l.mensagem_fechado,
+  l.ativo,
+  l.created_at
+from public.lojas l
+where l.ativo = true;
+
+grant select on public.lojas_publicas to anon, authenticated;
+
+-- ----------------------------------------------------------------------------
+-- 5. TABELAS DE NEGÓCIO ISOLADAS POR loja_id
+-- ----------------------------------------------------------------------------
+
+create table if not exists public.categorias (
+  id uuid primary key default gen_random_uuid(),
+  loja_id uuid not null references public.lojas(id) on delete cascade,
+  nome text not null,
+  slug text not null,
+  ordem integer not null default 0,
+  ativo boolean not null default true,
+  created_at timestamptz not null default timezone('utc', now()),
+  updated_at timestamptz not null default timezone('utc', now()),
+  constraint categorias_loja_slug_unique unique (loja_id, slug)
+);
+
+create index if not exists idx_categorias_loja_id on public.categorias(loja_id, ordem);
+
+drop trigger if exists trg_categorias_updated_at on public.categorias;
+create trigger trg_categorias_updated_at
+  before update on public.categorias
+  for each row execute function public.set_updated_at();
+
+create table if not exists public.produtos (
+  id uuid primary key default gen_random_uuid(),
+  loja_id uuid not null references public.lojas(id) on delete cascade,
+  categoria_id uuid references public.categorias(id) on delete set null,
+  categoria text not null default 'Geral',
+  nome text not null,
+  descricao text not null default '',
+  preco numeric(10, 2) not null default 0 check (preco >= 0),
+  preco_promocional numeric(10, 2) check (preco_promocional is null or preco_promocional >= 0),
+  estoque integer not null default 0 check (estoque >= 0),
+  imagem_url text not null default '',
+  imagens_galeria jsonb not null default '[]'::jsonb,
+  -- Ex: [{"label": "1kg", "preco": 24.90, "estoque": 15}, {"label": "Granel (kg)", "preco": 19.90, "estoque": 40}]
+  variacoes jsonb not null default '[]'::jsonb,
+  -- Ex: {"especie": "Cães", "idade_pet": "Adulto", "porte": "Médio/Grande", "sabor": "Carne & Arroz", "marca": "Premier"}
+  atributos jsonb not null default '{}'::jsonb,
+  destaque boolean not null default false,
+  ativo boolean not null default true,
+  created_at timestamptz not null default timezone('utc', now()),
+  updated_at timestamptz not null default timezone('utc', now())
+);
+
+create index if not exists idx_produtos_loja_id on public.produtos(loja_id, ativo);
+create index if not exists idx_produtos_loja_categoria on public.produtos(loja_id, categoria);
+create index if not exists idx_produtos_atributos_gin on public.produtos using gin (atributos);
+
+drop trigger if exists trg_produtos_updated_at on public.produtos;
+create trigger trg_produtos_updated_at
+  before update on public.produtos
+  for each row execute function public.set_updated_at();
+
+create table if not exists public.pedidos (
+  id uuid primary key default gen_random_uuid(),
+  loja_id uuid not null references public.lojas(id) on delete cascade,
+  protocolo text not null,
+  cliente_nome text not null,
+  cliente_cpf text not null default '',
+  cliente_whatsapp text not null,
+  cliente_email text not null default '',
+  tipo_entrega text not null default 'entrega' check (tipo_entrega in ('entrega', 'retirada')),
+  -- Ex: {"rua": "...", "numero": "...", "bairro": "...", "complemento": "...", "referencia": "..."}
+  endereco_entrega jsonb not null default '{}'::jsonb,
+  taxa_entrega numeric(10, 2) not null default 0 check (taxa_entrega >= 0),
+  subtotal numeric(10, 2) not null default 0 check (subtotal >= 0),
+  total numeric(10, 2) not null default 0 check (total >= 0),
+  forma_pagamento text not null default 'mp_online' check (forma_pagamento in ('mp_online', 'dinheiro_entrega', 'cartao_entrega')),
+  troco_para numeric(10, 2) check (troco_para is null or troco_para >= 0),
+  observacoes text not null default '',
+  status text not null default 'pendente' check (
+    status in (
+      'pendente',
+      'aguardando_preparo',
+      'pago',
+      'em_preparo',
+      'saiu_entrega',
+      'entregue',
+      'cancelado'
+    )
+  ),
+  mp_payment_id text,
+  mp_status text,
+  itens_resumo jsonb not null default '[]'::jsonb,
+  created_at timestamptz not null default timezone('utc', now()),
+  updated_at timestamptz not null default timezone('utc', now()),
+  constraint pedidos_loja_protocolo_unique unique (loja_id, protocolo)
+);
+
+create index if not exists idx_pedidos_loja_created on public.pedidos(loja_id, created_at desc);
+create index if not exists idx_pedidos_protocolo on public.pedidos(protocolo);
+create index if not exists idx_pedidos_mp_payment_id on public.pedidos(mp_payment_id);
+
+drop trigger if exists trg_pedidos_updated_at on public.pedidos;
+create trigger trg_pedidos_updated_at
+  before update on public.pedidos
+  for each row execute function public.set_updated_at();
+
+create table if not exists public.itens_pedido (
+  id uuid primary key default gen_random_uuid(),
+  loja_id uuid not null references public.lojas(id) on delete cascade,
+  pedido_id uuid not null references public.pedidos(id) on delete cascade,
+  produto_id uuid references public.produtos(id) on delete set null,
+  produto_nome text not null,
+  variacao_label text not null default '',
+  quantidade integer not null default 1 check (quantidade > 0),
+  preco_unitario numeric(10, 2) not null default 0 check (preco_unitario >= 0),
+  subtotal numeric(10, 2) not null default 0 check (subtotal >= 0),
+  created_at timestamptz not null default timezone('utc', now())
+);
+
+create index if not exists idx_itens_pedido_pedido_id on public.itens_pedido(pedido_id);
+create index if not exists idx_itens_pedido_loja_id on public.itens_pedido(loja_id);
+
+-- ----------------------------------------------------------------------------
+-- 6. ROW LEVEL SECURITY (RLS) E PERMISSÕES
+-- ----------------------------------------------------------------------------
+
+alter table public.lojas enable row level security;
+alter table public.categorias enable row level security;
+alter table public.produtos enable row level security;
+alter table public.pedidos enable row level security;
+alter table public.itens_pedido enable row level security;
+
+-- Bloqueia acesso direto à tabela lojas para anônimos (protege mp_access_token e secrets)
+revoke all on public.lojas from anon;
+grant select, insert, update, delete on public.lojas to authenticated;
+
+grant select on public.categorias to anon, authenticated;
+grant insert, update, delete on public.categorias to authenticated;
+
+grant select on public.produtos to anon, authenticated;
+grant insert, update, delete on public.produtos to authenticated;
+
+-- Pedidos e itens são gravados e consultados publicamente apenas via API serverless (/api/* com service_role)
+revoke all on public.pedidos from anon;
+revoke all on public.itens_pedido from anon;
+grant select, insert, update, delete on public.pedidos to authenticated;
+grant select, insert, update, delete on public.itens_pedido to authenticated;
+
+-- Políticas de LOJAS (somente o dono autenticado acessa/altera sua própria linha)
+drop policy if exists "lojas_owner_select" on public.lojas;
+create policy "lojas_owner_select"
+  on public.lojas for select
+  to authenticated
+  using (auth.uid() = owner_id);
+
+drop policy if exists "lojas_owner_insert" on public.lojas;
+create policy "lojas_owner_insert"
+  on public.lojas for insert
+  to authenticated
+  with check (auth.uid() = owner_id);
+
+drop policy if exists "lojas_owner_update" on public.lojas;
+create policy "lojas_owner_update"
+  on public.lojas for update
+  to authenticated
+  using (auth.uid() = owner_id)
+  with check (auth.uid() = owner_id);
+
+drop policy if exists "lojas_owner_delete" on public.lojas;
+create policy "lojas_owner_delete"
+  on public.lojas for delete
+  to authenticated
+  using (auth.uid() = owner_id);
+
+-- Políticas de CATEGORIAS
+drop policy if exists "categorias_public_select" on public.categorias;
+create policy "categorias_public_select"
+  on public.categorias for select
+  to anon, authenticated
+  using (ativo = true and public.is_loja_ativa(loja_id));
+
+drop policy if exists "categorias_owner_all" on public.categorias;
+create policy "categorias_owner_all"
+  on public.categorias for all
+  to authenticated
+  using (public.user_owns_loja(loja_id))
+  with check (public.user_owns_loja(loja_id));
+
+-- Políticas de PRODUTOS
+drop policy if exists "produtos_public_select" on public.produtos;
+create policy "produtos_public_select"
+  on public.produtos for select
+  to anon, authenticated
+  using (ativo = true and public.is_loja_ativa(loja_id));
+
+drop policy if exists "produtos_owner_all" on public.produtos;
+create policy "produtos_owner_all"
+  on public.produtos for all
+  to authenticated
+  using (public.user_owns_loja(loja_id))
+  with check (public.user_owns_loja(loja_id));
+
+-- Políticas de PEDIDOS (somente dono da loja via painel; criação pública via /api/create-order com service_role)
+drop policy if exists "pedidos_owner_all" on public.pedidos;
+create policy "pedidos_owner_all"
+  on public.pedidos for all
+  to authenticated
+  using (public.user_owns_loja(loja_id))
+  with check (public.user_owns_loja(loja_id));
+
+-- Políticas de ITENS_PEDIDO
+drop policy if exists "itens_pedido_owner_all" on public.itens_pedido;
+create policy "itens_pedido_owner_all"
+  on public.itens_pedido for all
+  to authenticated
+  using (public.user_owns_loja(loja_id))
+  with check (public.user_owns_loja(loja_id));
+
+-- ----------------------------------------------------------------------------
+-- 7. STORAGE BUCKET PARA IMAGENS E LOGOS (ISOLADO POR pasta <loja_id>/)
+-- ----------------------------------------------------------------------------
+
+insert into storage.buckets (id, name, public)
+values ('product-images', 'product-images', true)
+on conflict (id) do update set public = true;
+
+drop policy if exists "product_images_public_read" on storage.objects;
+create policy "product_images_public_read"
+  on storage.objects for select
+  to public
+  using (bucket_id = 'product-images');
+
+drop policy if exists "product_images_owner_insert" on storage.objects;
+create policy "product_images_owner_insert"
+  on storage.objects for insert
+  to authenticated
+  with check (
+    bucket_id = 'product-images'
+    and public.user_owns_loja(public.try_parse_uuid((storage.foldername(name))[1]))
+  );
+
+drop policy if exists "product_images_owner_update" on storage.objects;
+create policy "product_images_owner_update"
+  on storage.objects for update
+  to authenticated
+  using (
+    bucket_id = 'product-images'
+    and public.user_owns_loja(public.try_parse_uuid((storage.foldername(name))[1]))
+  )
+  with check (
+    bucket_id = 'product-images'
+    and public.user_owns_loja(public.try_parse_uuid((storage.foldername(name))[1]))
+  );
+
+drop policy if exists "product_images_owner_delete" on storage.objects;
+create policy "product_images_owner_delete"
+  on storage.objects for delete
+  to authenticated
+  using (
+    bucket_id = 'product-images'
+    and public.user_owns_loja(public.try_parse_uuid((storage.foldername(name))[1]))
+  );
