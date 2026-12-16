@@ -3,7 +3,8 @@
    Consome exclusivamente os tokens declarados em css/theme.css
    ========================================================================== */
 
-.admin-login-wrapper {
+.admin-login-wrapper,
+.login-wrapper {
   min-height: 100vh;
   display: flex;
   align-items: center;
@@ -12,24 +13,29 @@
   background: var(--bg-admin-login);
 }
 
-.admin-login-card {
-  max-width: 430px;
+.admin-login-card,
+.login-card {
+  max-width: 440px;
+  width: 100%;
   text-align: center;
 }
 
-.admin-login-card h1 {
+.admin-login-card h1,
+.login-card h1 {
   font-family: var(--font-heading);
   font-size: 1.45rem;
   margin-bottom: 8px;
 }
 
-.admin-login-card p {
+.admin-login-card p,
+.login-card p {
   color: var(--text-muted);
   font-size: 0.9rem;
   margin-bottom: 22px;
 }
 
-.admin-login-card .form-group {
+.admin-login-card .form-group,
+.login-card .form-group {
   text-align: left;
 }
 
@@ -415,7 +421,8 @@
    ========================================================================== */
 
 /* SWITCH FIXO NO TOPO DO ADMIN */
-.store-status-toggle {
+.store-status-toggle,
+.store-status-switch {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -429,24 +436,29 @@
   transition: all 0.2s ease;
 }
 
-.store-status-toggle.is-open {
+.store-status-toggle.is-open,
+.store-status-switch.is-open {
   background: var(--color-success-soft);
   border-color: var(--color-success-border);
   color: var(--color-success-light);
 }
 
-.store-status-toggle.is-closed {
+.store-status-toggle.is-closed,
+.store-status-switch.is-closed {
   background: var(--color-danger-soft);
   border-color: var(--color-danger-border);
   color: var(--color-danger-light);
 }
 
-.store-status-toggle:hover:not(:disabled) {
+.store-status-toggle:hover:not(:disabled),
+.store-status-switch:hover:not(:disabled) {
   transform: translateY(-1px);
   filter: brightness(1.08);
 }
 
-.store-status-toggle:disabled {
+.store-status-toggle:disabled,
+.store-status-switch:disabled,
+.store-status-switch.is-loading {
   opacity: 0.6;
   cursor: wait;
 }
@@ -736,4 +748,221 @@
   .schedule-day-row {
     grid-template-columns: 1fr 1fr;
   }
+}
+
+/* ==========================================================================
+   TOPBAR, ABAS, PAINÉIS E PEDIDOS DO PAINEL MULTI-TENANT
+   ========================================================================== */
+.admin-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  background: var(--bg-header);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 14px 0;
+}
+
+.admin-topbar-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.admin-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.admin-brand > span {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-sm);
+  background: var(--color-primary-soft);
+  border: 1px solid var(--color-primary-border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.25rem;
+}
+
+.admin-brand strong {
+  display: block;
+  font-family: var(--font-heading);
+  font-size: 1rem;
+  color: var(--text-main);
+}
+
+.admin-brand small {
+  display: block;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.admin-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.admin-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 22px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border-light);
+}
+
+.admin-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-light);
+  color: var(--text-muted);
+  font-family: var(--font-heading);
+  font-size: 0.86rem;
+  font-weight: 700;
+  padding: 10px 18px;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.admin-tab-btn:hover {
+  color: var(--text-main);
+  border-color: var(--color-accent-border);
+  background: var(--bg-surface-hover);
+}
+
+.admin-tab-btn.active {
+  background: var(--gradient-primary);
+  border-color: var(--color-primary);
+  color: var(--text-on-primary);
+  box-shadow: var(--shadow-btn-primary);
+}
+
+.admin-panel {
+  background: var(--bg-card);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-md);
+  padding: 24px;
+}
+
+.admin-panel h2 {
+  font-family: var(--font-heading);
+  font-size: 1.2rem;
+  margin-bottom: 14px;
+}
+
+.admin-panel select,
+.admin-panel textarea,
+.admin-panel input[type="file"] {
+  width: 100%;
+  background: var(--bg-input);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  color: var(--text-main);
+  font-family: var(--font-body);
+  font-size: 0.9rem;
+}
+
+.admin-panel select:focus,
+.admin-panel textarea:focus {
+  border-color: var(--color-accent);
+  outline: none;
+}
+
+.panel-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-light);
+}
+
+.panel-header-row h2 {
+  margin-bottom: 0;
+}
+
+.form-actions-row {
+  display: flex;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.admin-order-card {
+  background: var(--bg-surface-subtle);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  padding: 16px;
+}
+
+.order-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--border-light);
+}
+
+.order-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 10px;
+  margin-top: 10px;
+  border-top: 1px dashed var(--border-light);
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  font-size: 0.75rem;
+  font-weight: 700;
+  border: 1px solid var(--border-light);
+  background: var(--bg-surface-soft);
+  color: var(--text-main);
+}
+
+.badge-pendente,
+.badge-aguardando_preparo {
+  background: var(--color-warning-soft);
+  border-color: var(--color-warning-border);
+  color: var(--color-warning-light);
+}
+
+.badge-pago,
+.badge-entregue {
+  background: var(--color-success-soft);
+  border-color: var(--color-success-border);
+  color: var(--color-success-light);
+}
+
+.badge-em_preparo,
+.badge-saiu_entrega {
+  background: var(--color-accent-soft);
+  border-color: var(--color-accent-border);
+  color: var(--color-accent);
+}
+
+.badge-cancelado {
+  background: var(--color-danger-soft);
+  border-color: var(--color-danger-border);
+  color: var(--color-danger-light);
 }

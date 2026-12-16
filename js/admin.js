@@ -394,19 +394,66 @@
   }
 
   // --------------------------------------------------------------------------
-  // STORAGE UPLOAD ISOLADO POR <loja_id>/
+  // CONVERSÃO AUTOMÁTICA PARA WEBP + UPLOAD ISOLADO POR <loja_id>/
   // --------------------------------------------------------------------------
+
+  async function convertImageToWebP(file, { maxDimension = 1000, quality = 0.82 } = {}) {
+    if (!file || file.type === "image/svg+xml") {
+      const fallbackExt = (file?.name?.split(".").pop() || "png").toLowerCase().replace(/[^a-z0-9]/g, "") || "png";
+      return { blob: file, ext: fallbackExt, contentType: file?.type || "application/octet-stream" };
+    }
+
+    const objectUrl = URL.createObjectURL(file);
+    try {
+      const img = await new Promise((resolve, reject) => {
+        const image = new Image();
+        image.onload = () => resolve(image);
+        image.onerror = () => reject(new Error("Não foi possível ler a imagem selecionada."));
+        image.src = objectUrl;
+      });
+
+      const origW = img.naturalWidth || img.width || maxDimension;
+      const origH = img.naturalHeight || img.height || maxDimension;
+      const scale = Math.min(1, maxDimension / Math.max(origW, origH));
+      const targetW = Math.max(1, Math.round(origW * scale));
+      const targetH = Math.max(1, Math.round(origH * scale));
+
+      const canvas = document.createElement("canvas");
+      canvas.width = targetW;
+      canvas.height = targetH;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(img, 0, 0, targetW, targetH);
+
+      const webpBlob = await new Promise((resolve) =>
+        canvas.toBlob((blob) => resolve(blob), "image/webp", quality)
+      );
+
+      if (webpBlob && webpBlob.size > 0) {
+        return { blob: webpBlob, ext: "webp", contentType: "image/webp" };
+      }
+
+      const fallbackExt = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
+      return { blob: file, ext: fallbackExt, contentType: file.type || "image/jpeg" };
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
+  }
 
   async function uploadImageToTenantBucket(file, folder = "products") {
     const client = window.supabaseClient;
     if (!client || !currentLoja || !file) return "";
 
-    const ext = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
-    const filePath = `${currentLoja.id}/${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+    const maxDimension = folder === "logo" ? 512 : 1000;
+    const converted = await convertImageToWebP(file, { maxDimension, quality: 0.82 });
+    const filePath = `${currentLoja.id}/${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${converted.ext}`;
 
     const { error } = await client.storage
       .from("product-images")
-      .upload(filePath, file, { cacheControl: "3600", upsert: true });
+      .upload(filePath, converted.blob, {
+        contentType: converted.contentType,
+        cacheControl: "31536000",
+        upsert: true
+      });
 
     if (error) throw error;
 
