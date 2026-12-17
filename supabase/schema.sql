@@ -836,6 +836,55 @@ create table if not exists public.bairros_entrega (
   updated_at timestamptz not null default timezone('utc', now())
 );
 
+do $$
+declare
+  pol record;
+begin
+  if not exists (
+    select 1
+    from information_schema.columns
+    where table_schema = 'public'
+      and table_name = 'bairros_entrega'
+      and column_name = 'loja_id'
+  ) then
+    delete from public.bairros_entrega;
+
+    drop index if exists public.idx_bairros_entrega_unique_cidade_bairro;
+    drop index if exists public.idx_bairros_entrega_ativo_ordem;
+
+    if exists (
+      select 1
+      from information_schema.columns
+      where table_schema = 'public'
+        and table_name = 'bairros_entrega'
+        and column_name = 'bairro'
+    ) and not exists (
+      select 1
+      from information_schema.columns
+      where table_schema = 'public'
+        and table_name = 'bairros_entrega'
+        and column_name = 'nome'
+    ) then
+      alter table public.bairros_entrega rename column bairro to nome;
+    end if;
+
+    alter table public.bairros_entrega drop column if exists cidade;
+    alter table public.bairros_entrega add column if not exists nome text not null default '';
+    alter table public.bairros_entrega
+      add column loja_id uuid not null references public.lojas(id) on delete cascade;
+  end if;
+
+  for pol in
+    select policyname
+    from pg_policies
+    where schemaname = 'public'
+      and tablename = 'bairros_entrega'
+  loop
+    execute format('drop policy if exists %I on public.bairros_entrega;', pol.policyname);
+  end loop;
+end
+$$;
+
 create index if not exists idx_bairros_entrega_loja
   on public.bairros_entrega(loja_id, ativo, nome);
 
@@ -849,32 +898,27 @@ alter table public.bairros_entrega enable row level security;
 grant select on public.bairros_entrega to anon, authenticated;
 grant insert, update, delete on public.bairros_entrega to authenticated;
 
-drop policy if exists "bairros_public_select" on public.bairros_entrega;
 create policy "bairros_public_select"
   on public.bairros_entrega for select
   to anon, authenticated
   using (ativo = true and public.is_loja_ativa(loja_id));
 
-drop policy if exists "bairros_owner_select" on public.bairros_entrega;
 create policy "bairros_owner_select"
   on public.bairros_entrega for select
   to authenticated
   using (public.user_owns_loja(loja_id));
 
-drop policy if exists "bairros_owner_insert" on public.bairros_entrega;
 create policy "bairros_owner_insert"
   on public.bairros_entrega for insert
   to authenticated
   with check (public.user_owns_loja(loja_id) and public.loja_permite_bairros(loja_id));
 
-drop policy if exists "bairros_owner_update" on public.bairros_entrega;
 create policy "bairros_owner_update"
   on public.bairros_entrega for update
   to authenticated
   using (public.user_owns_loja(loja_id) and public.loja_permite_bairros(loja_id))
   with check (public.user_owns_loja(loja_id) and public.loja_permite_bairros(loja_id));
 
-drop policy if exists "bairros_owner_delete" on public.bairros_entrega;
 create policy "bairros_owner_delete"
   on public.bairros_entrega for delete
   to authenticated

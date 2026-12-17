@@ -5,7 +5,8 @@
 -- 1. Teste Grátis configurável no /superadmin (padrão 7 dias no Plano Pro,
 --    aplicado apenas na primeira loja de cada usuário autenticado).
 -- 2. Permissão `permite_taxa_bairros` nos planos Pro e Enterprise (Básico = fixa).
--- 3. Tabela `public.bairros_entrega` com RLS restritiva por plano e dono.
+-- 3. Tabela `public.bairros_entrega` multi-tenant (convertendo eventual tabela
+--    legada mono-loja) + RLS restritiva por plano e dono.
 -- 4. Atualização da view `public.lojas_publicas` com `aceita_taxa_bairros` e
 --    `modo_taxa_entrega`.
 -- ============================================================================
@@ -200,7 +201,7 @@ begin
 end;
 $$;
 
--- 7. Tabela public.bairros_entrega + RLS restritiva
+-- 7. Tabela public.bairros_entrega (cria ou converte tabela legada mono-loja) + RLS restritiva
 create table if not exists public.bairros_entrega (
   id uuid primary key default gen_random_uuid(),
   loja_id uuid not null references public.lojas(id) on delete cascade,
@@ -212,6 +213,65 @@ create table if not exists public.bairros_entrega (
   created_at timestamptz not null default timezone('utc', now()),
   updated_at timestamptz not null default timezone('utc', now())
 );
+
+do $$
+declare
+  pol record;
+begin
+  -- Se a tabela veio da fase mono-loja (sem coluna loja_id), adapta para multi-tenant
+  if not exists (
+    select 1
+    from information_schema.columns
+    where table_schema = 'public'
+      and table_name = 'bairros_entrega'
+      and column_name = 'loja_id'
+  ) then
+    delete from public.bairros_entrega;
+
+    drop index if exists public.idx_bairros_entrega_unique_cidade_bairro;
+    drop index if exists public.idx_bairros_entrega_ativo_ordem;
+
+    if exists (
+      select 1
+      from information_schema.columns
+      where table_schema = 'public'
+        and table_name = 'bairros_entrega'
+        and column_name = 'bairro'
+    ) and not exists (
+      select 1
+      from information_schema.columns
+      where table_schema = 'public'
+        and table_name = 'bairros_entrega'
+        and column_name = 'nome'
+    ) then
+      alter table public.bairros_entrega rename column bairro to nome;
+    end if;
+
+    alter table public.bairros_entrega drop column if exists cidade;
+    alter table public.bairros_entrega add column if not exists nome text not null default '';
+    alter table public.bairros_entrega
+      add column loja_id uuid not null references public.lojas(id) on delete cascade;
+  end if;
+
+  alter table public.bairros_entrega add column if not exists taxa numeric(10, 2) not null default 0;
+  alter table public.bairros_entrega add column if not exists frete_gratis_acima numeric(10, 2);
+  alter table public.bairros_entrega add column if not exists tempo_estimado text not null default '';
+  alter table public.bairros_entrega alter column tempo_estimado set default '';
+  alter table public.bairros_entrega add column if not exists ativo boolean not null default true;
+  alter table public.bairros_entrega add column if not exists created_at timestamptz not null default timezone('utc', now());
+  alter table public.bairros_entrega add column if not exists updated_at timestamptz not null default timezone('utc', now());
+
+  -- Remove todas as políticas antigas (inclusive legadas mono-loja) antes de recriar
+  for pol in
+    select policyname
+    from pg_policies
+    where schemaname = 'public'
+      and tablename = 'bairros_entrega'
+  loop
+    execute format('drop policy if exists %I on public.bairros_entrega;', pol.policyname);
+  end loop;
+end
+$$;
 
 create index if not exists idx_bairros_entrega_loja
   on public.bairros_entrega(loja_id, ativo, nome);
@@ -226,32 +286,27 @@ alter table public.bairros_entrega enable row level security;
 grant select on public.bairros_entrega to anon, authenticated;
 grant insert, update, delete on public.bairros_entrega to authenticated;
 
-drop policy if exists "bairros_public_select" on public.bairros_entrega;
 create policy "bairros_public_select"
   on public.bairros_entrega for select
   to anon, authenticated
   using (ativo = true and public.is_loja_ativa(loja_id));
 
-drop policy if exists "bairros_owner_select" on public.bairros_entrega;
 create policy "bairros_owner_select"
   on public.bairros_entrega for select
   to authenticated
   using (public.user_owns_loja(loja_id));
 
-drop policy if exists "bairros_owner_insert" on public.bairros_entrega;
 create policy "bairros_owner_insert"
   on public.bairros_entrega for insert
   to authenticated
   with check (public.user_owns_loja(loja_id) and public.loja_permite_bairros(loja_id));
 
-drop policy if exists "bairros_owner_update" on public.bairros_entrega;
 create policy "bairros_owner_update"
   on public.bairros_entrega for update
   to authenticated
   using (public.user_owns_loja(loja_id) and public.loja_permite_bairros(loja_id))
   with check (public.user_owns_loja(loja_id) and public.loja_permite_bairros(loja_id));
 
-drop policy if exists "bairros_owner_delete" on public.bairros_entrega;
 create policy "bairros_owner_delete"
   on public.bairros_entrega for delete
   to authenticated
