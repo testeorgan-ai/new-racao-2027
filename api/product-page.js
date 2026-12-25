@@ -114,7 +114,7 @@ module.exports = async (req, res) => {
       ? product.imagem_url.trim()
       : isSafeImageUrl(loja.logo_url)
         ? loja.logo_url.trim()
-        : `${origin}/assets/img/android-chrome-512x512.png`;
+        : `${origin}/assets/img/og-image.png`;
 
     const variations = normalizeProductVariations(product.variacoes);
     const promo = Number(product.preco_promocional);
