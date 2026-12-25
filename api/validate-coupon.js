@@ -37,6 +37,7 @@ module.exports = async (req, res) => {
       codigo: check.codigo,
       tipo: check.tipo,
       valor: check.valor,
+      valor_minimo: Number(check.cupom?.valor_minimo || 0),
       desconto: check.desconto
     });
   } catch (err) {

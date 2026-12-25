@@ -11,6 +11,7 @@
 
 html {
   scroll-behavior: smooth;
+  overflow-x: hidden;
 }
 
 body {
@@ -158,6 +159,8 @@ body {
   position: sticky;
   top: 0;
   z-index: 90;
+  width: 100%;
+  max-width: 100%;
   background: var(--bg-header);
   backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border-light);
@@ -297,17 +300,33 @@ body {
 
 /* CATEGORIAS */
 .category-bar {
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
   border-top: 1px solid var(--border-light);
   background: var(--bg-category-bar);
 }
 
+.category-bar > .container {
+  max-width: 100%;
+  overflow: hidden;
+}
+
 .category-list {
   display: flex;
+  flex-wrap: nowrap;
   list-style: none;
   gap: 8px;
+  width: 100%;
+  max-width: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   padding: 10px 0;
   scrollbar-width: none;
+}
+
+.category-list > li {
+  flex: 0 0 auto;
 }
 
 .category-list::-webkit-scrollbar {
@@ -1326,10 +1345,35 @@ body {
 
   .header-inner {
     flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .brand-logo {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .logo-fallback,
+  .logo-text-group {
+    min-width: 0;
+  }
+
+  .logo-title,
+  .logo-sub {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .header-actions-group {
+    flex-shrink: 0;
+    margin-left: auto;
   }
 
   .search-box {
     order: 3;
+    flex: 1 1 100%;
+    min-width: 100%;
     max-width: 100%;
     width: 100%;
   }
@@ -1371,7 +1415,7 @@ body {
   }
 
   .products-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
   }
 
@@ -2484,8 +2528,43 @@ body {
 }
 
 @media (max-width: 600px) {
+  .trust-bar-inner {
+    gap: 6px 14px;
+    font-size: 0.74rem;
+    text-align: center;
+  }
+
+  .logo-icon-circle {
+    width: 38px;
+    height: 38px;
+    font-size: 1.15rem;
+  }
+
+  .logo-title {
+    font-size: 1.15rem;
+  }
+
+  .logo-sub {
+    font-size: 0.62rem;
+    letter-spacing: 1.2px;
+  }
+
+  .cart-trigger {
+    padding: 8px 12px;
+    gap: 6px;
+    font-size: 0.8rem;
+  }
+
   .customer-trigger {
     padding: 8px 10px;
     font-size: 0.78rem;
   }
+}
+
+.checkout-coupon-box {
+  margin-bottom: 0;
+}
+
+.out-of-area-box {
+  margin-top: 10px;
 }

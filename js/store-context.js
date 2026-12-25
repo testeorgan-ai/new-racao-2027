@@ -199,6 +199,8 @@
       aceita_pagamento_online: Boolean(row.aceita_pagamento_online),
       aceita_cupons: Boolean(row.aceita_cupons),
       aceita_notificacao_recompra: Boolean(row.aceita_notificacao_recompra),
+      aceita_taxa_bairros: Boolean(row.aceita_taxa_bairros),
+      modo_taxa_entrega: row.modo_taxa_entrega === "bairros" ? "bairros" : "fixa",
       aberto: row.aberto !== false,
       mensagem_fechado: String(
         row.mensagem_fechado || defaults.mensagemFechado || "Loja fechada no momento."

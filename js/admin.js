@@ -3106,9 +3106,33 @@
         if (error) throw error;
         showToast("Bairro atualizado!", nome, "success");
       } else {
+        const hadActiveBairros = storeBairros.some((b) => b.ativo);
         const { error } = await client.from("bairros_entrega").insert(payload);
         if (error) throw error;
-        showToast("Bairro adicionado!", nome, "success");
+
+        if (!hadActiveBairros && hasProOrEnterprisePlan() && currentLoja.modo_taxa_entrega !== "bairros") {
+          const { data: updatedLoja, error: modeErr } = await client
+            .from("lojas")
+            .update({ modo_taxa_entrega: "bairros" })
+            .eq("id", currentLoja.id)
+            .eq("owner_id", currentSession.user.id)
+            .select("*")
+            .single();
+          if (!modeErr && updatedLoja) {
+            currentLoja = updatedLoja;
+            ownerLojas = ownerLojas.map((l) => (l.id === updatedLoja.id ? updatedLoja : l));
+            if (dom.cfgModoTaxaEntrega) dom.cfgModoTaxaEntrega.value = "bairros";
+            showToast(
+              "Bairro adicionado!",
+              `${nome} — Modo "Taxa por Bairro" ativado automaticamente.`,
+              "success"
+            );
+          } else {
+            showToast("Bairro adicionado!", nome, "success");
+          }
+        } else {
+          showToast("Bairro adicionado!", nome, "success");
+        }
       }
 
       resetBairroForm();

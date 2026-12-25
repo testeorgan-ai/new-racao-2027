@@ -35,10 +35,12 @@
   let sortMode = "featured";
 
   // Estado do carrinho & checkout
+  const OUT_OF_AREA_VALUE = "__fora_area__";
   let cart = [];
   let deliveryMode = "entrega";
   let storeNeighborhoods = [];
   let selectedBairroId = "";
+  let outOfAreaDetectedName = "";
   let checkoutPaymentMethod = "mp_online";
   let activeProtocolo = null;
   let appliedCoupon = null;
@@ -143,6 +145,9 @@
       "checkoutNeighborhood",
       "checkoutNeighborhoodSelectWrap",
       "checkoutNeighborhoodSelect",
+      "checkoutOutOfAreaBox",
+      "checkoutOutOfAreaText",
+      "btnSwitchToPickupCheckout",
       "checkoutComp",
       "checkoutReference",
       "checkoutNotes",
@@ -152,6 +157,11 @@
       "changeForInput",
       "noChangeNeeded",
       "changePreviewText",
+      "checkoutCouponBox",
+      "checkoutCouponInput",
+      "btnApplyCheckoutCoupon",
+      "btnRemoveCheckoutCoupon",
+      "checkoutCouponFeedback",
       "checkoutSummaryItems",
       "checkoutFinalTotal",
       "btnSubmitOrder",
@@ -321,10 +331,15 @@
           : "Entrega Direto no Seu Endereço";
     }
     if (dom.trustBarText3) {
-      const pagModes = [];
-      if (loja.aceita_pagamento_online) pagModes.push("Mercado Pago Online");
-      if (loja.aceita_pagamento_na_entrega) pagModes.push("Pague na Entrega");
-      dom.trustBarText3.textContent = pagModes.join(" • ") || "Checkout Seguro";
+      if (loja.aceita_pagamento_online && loja.aceita_pagamento_na_entrega) {
+        dom.trustBarText3.textContent = "Pix, Cartão Online ou na Entrega";
+      } else if (loja.aceita_pagamento_online) {
+        dom.trustBarText3.textContent = "Pix e Cartão Online";
+      } else if (loja.aceita_pagamento_na_entrega) {
+        dom.trustBarText3.textContent = "Cartão ou Dinheiro na Entrega";
+      } else {
+        dom.trustBarText3.textContent = "Pagamento a Combinar";
+      }
     }
 
     // Hero
@@ -358,7 +373,7 @@
     if (dom.heroPaymentRule) {
       const pText = [];
       if (loja.aceita_pagamento_online) pText.push("Pix / Cartão Online");
-      if (loja.aceita_pagamento_na_entrega) pText.push("Dinheiro ou Maquininha na entrega");
+      if (loja.aceita_pagamento_na_entrega) pText.push("Cartão na maquininha ou Dinheiro na entrega");
       dom.heroPaymentRule.innerHTML = `<strong>Pagamento:</strong> ${escapeHTML(pText.join(" ou ") || "A combinar")}.`;
     }
 
@@ -375,6 +390,15 @@
 
     // Benefícios
     if (dom.benefitsGrid) {
+      const paymentBenefitText =
+        loja.aceita_pagamento_online && loja.aceita_pagamento_na_entrega
+          ? "Pague via Pix ou Cartão online (Mercado Pago) ou direto para o entregador se preferir."
+          : loja.aceita_pagamento_online
+            ? "Pague com segurança via Pix ou Cartão online pelo Mercado Pago."
+            : loja.aceita_pagamento_na_entrega
+              ? "Pague na entrega com cartão na maquininha (crédito/débito) ou em dinheiro."
+              : "Combine a forma de pagamento diretamente com a nossa equipe.";
+
       const benefits = [
         {
           icon: "🛵",
@@ -396,7 +420,7 @@
         {
           icon: "💳",
           title: "Pagamento Facilitado",
-          text: "Pague via Pix/Cartão online ou direto para o entregador se preferir."
+          text: paymentBenefitText
         }
       ];
       dom.benefitsGrid.innerHTML = benefits
@@ -417,6 +441,21 @@
     if (dom.footerAddressText) {
       const addrParts = [loja.endereco_texto, loja.cidade].filter(Boolean);
       dom.footerAddressText.textContent = addrParts.length ? `Endereço: ${addrParts.join(" — ")}` : "";
+    }
+    if (dom.footerPaymentText) {
+      if (loja.aceita_pagamento_online && loja.aceita_pagamento_na_entrega) {
+        dom.footerPaymentText.textContent =
+          "Pague online via Mercado Pago (Pix ou Cartão) ou na entrega (maquininha/dinheiro).";
+      } else if (loja.aceita_pagamento_online) {
+        dom.footerPaymentText.textContent =
+          "Pague online com segurança via Mercado Pago (Pix ou Cartão).";
+      } else if (loja.aceita_pagamento_na_entrega) {
+        dom.footerPaymentText.textContent =
+          "Pague na entrega com cartão na maquininha (crédito/débito) ou em dinheiro.";
+      } else {
+        dom.footerPaymentText.textContent =
+          "Combine a forma de pagamento diretamente com a loja.";
+      }
     }
     if (dom.footerCopyright) {
       dom.footerCopyright.textContent = `© ${new Date().getFullYear()} ${loja.nome} — Todos os direitos reservados.`;
@@ -476,6 +515,9 @@
     // Cupom (Pro / Enterprise) e Notificação Recompra (Enterprise)
     if (dom.couponBox) {
       dom.couponBox.classList.toggle("hidden", !loja.aceita_cupons);
+    }
+    if (dom.checkoutCouponBox) {
+      dom.checkoutCouponBox.classList.toggle("hidden", !loja.aceita_cupons);
     }
     if (dom.btnOrdersEnablePush) {
       dom.btnOrdersEnablePush.classList.toggle("hidden", !loja.aceita_notificacao_recompra);
@@ -965,14 +1007,25 @@
     );
   }
 
+  function isOutOfAreaSelected() {
+    return (
+      isStoreUsingNeighborhoods() &&
+      deliveryMode === "entrega" &&
+      selectedBairroId === OUT_OF_AREA_VALUE
+    );
+  }
+
   function getSelectedBairroObj() {
-    if (!isStoreUsingNeighborhoods() || !selectedBairroId) return null;
+    if (!isStoreUsingNeighborhoods() || !selectedBairroId || selectedBairroId === OUT_OF_AREA_VALUE) {
+      return null;
+    }
     return storeNeighborhoods.find((b) => b.id === selectedBairroId) || null;
   }
 
   async function loadStoreNeighborhoods() {
     storeNeighborhoods = [];
     selectedBairroId = "";
+    outOfAreaDetectedName = "";
     const client = window.supabaseClient;
     if (!client || !currentLoja?.id || !currentLoja.aceita_taxa_bairros || currentLoja.modo_taxa_entrega !== "bairros") {
       populateNeighborhoodSelect();
@@ -993,7 +1046,29 @@
     } catch (_) {}
 
     populateNeighborhoodSelect();
-    updateCartTotalsUI();
+
+    if (isStoreUsingNeighborhoods()) {
+      const minTaxa = Math.min(...storeNeighborhoods.map((b) => Math.max(0, Number(b.taxa || 0))));
+      if (Number.isFinite(minTaxa)) {
+        if (dom.trustBarText1) {
+          dom.trustBarText1.textContent =
+            minTaxa > 0
+              ? `Entrega por bairro (a partir de ${formatBRL(minTaxa)})`
+              : "Entrega grátis em bairros selecionados";
+        }
+        if (dom.heroDeliveryRule) {
+          const freteGratisTxt = currentLoja.frete_gratis_acima_de
+            ? ` (grátis acima de ${formatBRL(currentLoja.frete_gratis_acima_de)})`
+            : "";
+          dom.heroDeliveryRule.innerHTML = `<strong>Entrega Motoboy:</strong> por bairro a partir de ${
+            minTaxa > 0 ? formatBRL(minTaxa) : "Grátis"
+          }${escapeHTML(freteGratisTxt)} • ${escapeHTML(currentLoja.tempo_estimado_entrega)}.`;
+        }
+      }
+    }
+
+    syncCheckoutModeFields();
+    refreshCheckoutSummaryUI();
   }
 
   function populateNeighborhoodSelect() {
@@ -1004,6 +1079,11 @@
       const prazoTxt = b.tempo_estimado ? ` • ${escapeHTML(b.tempo_estimado)}` : "";
       options.push(
         `<option value="${escapeHTML(b.id)}">${escapeHTML(b.nome)} — ${taxaTxt}${prazoTxt}</option>`
+      );
+    }
+    if (storeNeighborhoods.length > 0) {
+      options.push(
+        `<option value="${OUT_OF_AREA_VALUE}">Outro bairro (fora da área de entrega)</option>`
       );
     }
     dom.checkoutNeighborhoodSelect.innerHTML = options.join("");
@@ -1020,8 +1100,18 @@
       bairrosDisponiveis: storeNeighborhoods
     });
 
+    const isCartEmpty = cart.length === 0;
+    const outOfArea = !isCartEmpty && isOutOfAreaSelected();
+
     let discountAmount = 0;
-    if (appliedCoupon && currentLoja?.aceita_cupons) {
+    if (isCartEmpty) {
+      appliedCoupon = null;
+      calc.taxaEntrega = 0;
+      calc.freteGratis = false;
+      calc.pendingBairro = false;
+      calc.faltaFreteGratis = 0;
+      syncCouponInputsAndFeedback();
+    } else if (appliedCoupon && currentLoja?.aceita_cupons) {
       const minV = Number(appliedCoupon.valor_minimo || 0);
       if (subtotal > 0 && subtotal >= minV) {
         discountAmount =
@@ -1029,14 +1119,17 @@
             ? Math.round((subtotal * (Number(appliedCoupon.valor || 0) / 100) + Number.EPSILON) * 100) / 100
             : Math.round((Number(appliedCoupon.valor || 0) + Number.EPSILON) * 100) / 100;
         discountAmount = Math.min(subtotal, Math.max(0, discountAmount));
-      } else if (subtotal === 0) {
-        appliedCoupon = null;
+      } else {
+        discountAmount = 0;
       }
     }
 
-    const finalTotal = Math.max(0, Math.round((calc.subtotal - discountAmount + calc.taxaEntrega + Number.EPSILON) * 100) / 100);
+    const finalTotal = isCartEmpty
+      ? 0
+      : Math.max(0, Math.round((calc.subtotal - discountAmount + calc.taxaEntrega + Number.EPSILON) * 100) / 100);
     calc.discountAmount = discountAmount;
     calc.total = finalTotal;
+    calc.outOfArea = outOfArea;
 
     if (dom.subtotalValue) dom.subtotalValue.textContent = formatBRL(calc.subtotal);
     if (dom.couponDiscountRow && dom.couponDiscountValue) {
@@ -1048,11 +1141,15 @@
       }
     }
     if (dom.shippingValue) {
-      dom.shippingValue.textContent = calc.pendingBairro
-        ? `A partir de ${formatBRL(calc.taxaEntrega)}`
-        : calc.freteGratis
-          ? "Grátis"
-          : formatBRL(calc.taxaEntrega);
+      dom.shippingValue.textContent = isCartEmpty
+        ? formatBRL(0)
+        : outOfArea
+          ? "Fora da área"
+          : calc.pendingBairro
+            ? `A partir de ${formatBRL(calc.taxaEntrega)}`
+            : calc.freteGratis
+              ? "Grátis"
+              : formatBRL(calc.taxaEntrega);
     }
     if (dom.totalValue) dom.totalValue.textContent = formatBRL(finalTotal);
 
@@ -1066,9 +1163,9 @@
       } else {
         dom.localDeliveryFeedback.classList.remove("hidden");
         let msg = `🛵 <strong>${escapeHTML(calc.motivo)}</strong>`;
-        if (calc.freteGratis && calc.freteGratisAcima !== null && calc.subtotal >= calc.freteGratisAcima) {
+        if (!isCartEmpty && calc.freteGratis && calc.freteGratisAcima !== null && calc.subtotal >= calc.freteGratisAcima) {
           msg += `<br><span class="free-shipping-tag">🎉 Você ganhou frete grátis neste pedido!</span>`;
-        } else if (calc.faltaFreteGratis > 0) {
+        } else if (!isCartEmpty && calc.faltaFreteGratis > 0) {
           msg += `<br><span class="free-shipping-hint">Faltam ${formatBRL(calc.faltaFreteGratis)} para ganhar frete grátis!</span>`;
         }
         dom.localDeliveryFeedback.innerHTML = msg;
@@ -1270,10 +1367,26 @@
 
     // Endereço vs Retirada e Modo Bairros
     const useBairros = isStoreUsingNeighborhoods();
+    const outOfArea = !isPickup && isOutOfAreaSelected();
     if (dom.checkoutPickupNotice) dom.checkoutPickupNotice.classList.toggle("hidden", !isPickup);
     if (dom.checkoutAddressFields) dom.checkoutAddressFields.classList.toggle("hidden", isPickup);
     if (dom.checkoutNeighborhoodInputWrap) dom.checkoutNeighborhoodInputWrap.classList.toggle("hidden", useBairros);
     if (dom.checkoutNeighborhoodSelectWrap) dom.checkoutNeighborhoodSelectWrap.classList.toggle("hidden", !useBairros);
+
+    if (dom.checkoutOutOfAreaBox) {
+      dom.checkoutOutOfAreaBox.classList.toggle("hidden", !outOfArea);
+      if (outOfArea && dom.checkoutOutOfAreaText) {
+        const bairroTxt = outOfAreaDetectedName
+          ? `O bairro "${outOfAreaDetectedName}"`
+          : "O bairro informado";
+        dom.checkoutOutOfAreaText.textContent = currentLoja?.aceita_retirada
+          ? `${bairroTxt} está fora da área de entrega via motoboy desta loja. Escolha retirar na loja sem taxa de entrega.`
+          : `${bairroTxt} está fora da área de entrega via motoboy desta loja.`;
+      }
+    }
+    if (dom.btnSwitchToPickupCheckout) {
+      dom.btnSwitchToPickupCheckout.classList.toggle("hidden", !currentLoja?.aceita_retirada);
+    }
 
     const addressRequired = !isPickup;
     if (dom.checkoutStreet) dom.checkoutStreet.required = addressRequired;
@@ -1290,13 +1403,24 @@
     if (dom.checkoutStep1Title) {
       dom.checkoutStep1Title.textContent = isPickup ? "Dados para Retirada na Loja" : "Dados para Entrega Local";
     }
+    if (dom.checkoutStep1Desc) {
+      dom.checkoutStep1Desc.textContent = isPickup
+        ? "Preencha seus dados de contato para retirar seu pedido diretamente no balcão da loja."
+        : "Preencha seus dados e o endereço completo para o motoboy entregar.";
+    }
 
     // Troco para dinheiro
     if (dom.cashChangeBox) dom.cashChangeBox.classList.toggle("hidden", !isCash);
     updateCashChangeUI(calc.total);
 
     if (dom.btnSubmitOrder) {
-      dom.btnSubmitOrder.textContent = isOnline ? "Ir para Pagamento Online →" : "Confirmar Pedido →";
+      if (outOfArea) {
+        dom.btnSubmitOrder.disabled = true;
+        dom.btnSubmitOrder.textContent = "Bairro fora da área de entrega";
+      } else {
+        dom.btnSubmitOrder.disabled = false;
+        dom.btnSubmitOrder.textContent = isOnline ? "Ir para Pagamento Online →" : "Confirmar Pedido →";
+      }
     }
   }
 
@@ -1351,14 +1475,18 @@
       const deliveryLabel =
         calc.tipoEntrega === "retirada"
           ? "Retirada na loja"
-          : calc.bairroSelecionado
-            ? `Motoboy (${escapeHTML(calc.bairroSelecionado.nome)})`
-            : "Entrega Motoboy";
-      const feeText = calc.pendingBairro
-        ? "Selecione o bairro"
-        : calc.freteGratis
-          ? "Grátis"
-          : formatBRL(calc.taxaEntrega);
+          : calc.outOfArea
+            ? "Fora da área de entrega"
+            : calc.bairroSelecionado
+              ? `Motoboy (${escapeHTML(calc.bairroSelecionado.nome)})`
+              : "Entrega Motoboy";
+      const feeText = calc.outOfArea
+        ? "Indisponível"
+        : calc.pendingBairro
+          ? "Selecione o bairro"
+          : calc.freteGratis
+            ? "Grátis"
+            : formatBRL(calc.taxaEntrega);
       const feeRow = `<div class="summary-item-line"><span>${deliveryLabel}</span><strong>${feeText}</strong></div>`;
       dom.checkoutSummaryItems.innerHTML = itemsRows + discountRow + feeRow;
     }
@@ -1459,6 +1587,17 @@
       const referencia = String(dom.checkoutReference?.value || "").trim();
       const cep = String(dom.checkoutCep?.value || "").trim();
 
+      if (useBairros && selectedBairroId === OUT_OF_AREA_VALUE) {
+        showToast(
+          "Bairro fora da área de entrega",
+          currentLoja?.aceita_retirada
+            ? "Este bairro não é atendido pelo motoboy. Troque para Retirar na Loja (Grátis)."
+            : "Este bairro não é atendido pelo motoboy desta loja.",
+          "warning"
+        );
+        dom.checkoutNeighborhoodSelect?.focus();
+        return;
+      }
       if (useBairros && !bairroObj) {
         showToast("Selecione o bairro", "Escolha um dos bairros atendidos pela loja para entrega.", "warning");
         dom.checkoutNeighborhoodSelect?.focus();
@@ -1727,8 +1866,7 @@
     saveLastOrderLocally(cart.map((i) => ({ id: i.id, variacao_label: i.variacao_label, quantidade: i.quantidade })));
     cart = [];
     appliedCoupon = null;
-    if (dom.couponInput) dom.couponInput.value = "";
-    if (dom.couponFeedback) dom.couponFeedback.classList.add("hidden");
+    syncCouponInputsAndFeedback();
     saveCartToStorage();
     renderCart();
 
@@ -1750,18 +1888,51 @@
   // CUPONS DE DESCONTO, LOGIN DO CLIENTE, HISTÓRICO E WEB PUSH DE RECOMPRA
   // --------------------------------------------------------------------------
 
-  async function applyDiscountCoupon() {
+  function syncCouponInputsAndFeedback(message = "", isError = false) {
+    const code = appliedCoupon?.codigo || "";
+    if (dom.couponInput && !message) dom.couponInput.value = code;
+    if (dom.checkoutCouponInput && !message) dom.checkoutCouponInput.value = code;
+    if (dom.btnRemoveCheckoutCoupon) {
+      dom.btnRemoveCheckoutCoupon.classList.toggle("hidden", !appliedCoupon);
+    }
+
+    const feedbackEls = [dom.couponFeedback, dom.checkoutCouponFeedback].filter(Boolean);
+    for (const el of feedbackEls) {
+      if (!message) {
+        el.classList.add("hidden");
+        el.classList.remove("is-error");
+        el.textContent = "";
+      } else {
+        el.classList.remove("hidden");
+        el.classList.toggle("is-error", isError);
+        el.textContent = message;
+      }
+    }
+  }
+
+  function removeDiscountCoupon() {
+    appliedCoupon = null;
+    if (dom.couponInput) dom.couponInput.value = "";
+    if (dom.checkoutCouponInput) dom.checkoutCouponInput.value = "";
+    syncCouponInputsAndFeedback("", false);
+    refreshCheckoutSummaryUI();
+  }
+
+  async function applyDiscountCoupon(source = "cart") {
     if (!currentLoja?.aceita_cupons) return;
-    const rawCode = String(dom.couponInput?.value || "").trim().toUpperCase();
+    const activeInput = source === "checkout" ? dom.checkoutCouponInput : dom.couponInput;
+    const rawCode = String(activeInput?.value || "").trim().toUpperCase();
     if (!rawCode) {
-      appliedCoupon = null;
-      if (dom.couponFeedback) dom.couponFeedback.classList.add("hidden");
-      updateCartTotalsUI();
+      removeDiscountCoupon();
       return;
     }
 
+    if (dom.couponInput) dom.couponInput.value = rawCode;
+    if (dom.checkoutCouponInput) dom.checkoutCouponInput.value = rawCode;
+
     try {
       if (dom.btnApplyCoupon) dom.btnApplyCoupon.disabled = true;
+      if (dom.btnApplyCheckoutCoupon) dom.btnApplyCheckoutCoupon.disabled = true;
       const res = await fetchJSON(
         "/api/validate-coupon",
         {
@@ -1780,24 +1951,21 @@
         codigo: res.codigo,
         tipo: res.tipo,
         valor: res.valor,
-        valor_minimo: 0
+        valor_minimo: Number(res.valor_minimo || 0)
       };
-      if (dom.couponFeedback) {
-        dom.couponFeedback.classList.remove("hidden", "is-error");
-        dom.couponFeedback.textContent = `Cupom ${res.codigo} aplicado (-${formatBRL(res.desconto)})!`;
-      }
-      updateCartTotalsUI();
+      syncCouponInputsAndFeedback(
+        `Cupom ${res.codigo} aplicado (-${formatBRL(res.desconto)})!`,
+        false
+      );
+      refreshCheckoutSummaryUI();
       showToast("Cupom aplicado!", `Desconto de ${formatBRL(res.desconto)} no seu pedido.`, "success");
     } catch (err) {
       appliedCoupon = null;
-      if (dom.couponFeedback) {
-        dom.couponFeedback.classList.remove("hidden");
-        dom.couponFeedback.classList.add("is-error");
-        dom.couponFeedback.textContent = err.message || "Cupom inválido.";
-      }
-      updateCartTotalsUI();
+      syncCouponInputsAndFeedback(err.message || "Cupom inválido.", true);
+      refreshCheckoutSummaryUI();
     } finally {
       if (dom.btnApplyCoupon) dom.btnApplyCoupon.disabled = false;
+      if (dom.btnApplyCheckoutCoupon) dom.btnApplyCheckoutCoupon.disabled = false;
     }
   }
 
@@ -2199,9 +2367,17 @@
             const match = storeNeighborhoods.find(
               (b) => normalizeTextCompare(b.nome) === normalizeTextCompare(addr.bairro)
             );
-            if (match && dom.checkoutNeighborhoodSelect) {
-              selectedBairroId = match.id;
-              dom.checkoutNeighborhoodSelect.value = match.id;
+            if (dom.checkoutNeighborhoodSelect) {
+              if (match) {
+                selectedBairroId = match.id;
+                outOfAreaDetectedName = "";
+                dom.checkoutNeighborhoodSelect.value = match.id;
+              } else {
+                selectedBairroId = OUT_OF_AREA_VALUE;
+                outOfAreaDetectedName = addr.bairro;
+                dom.checkoutNeighborhoodSelect.value = OUT_OF_AREA_VALUE;
+              }
+              syncCheckoutModeFields();
               refreshCheckoutSummaryUI();
             }
           } else if (dom.checkoutNeighborhood && !dom.checkoutNeighborhood.value) {
@@ -2213,6 +2389,21 @@
 
     dom.checkoutNeighborhoodSelect?.addEventListener("change", () => {
       selectedBairroId = String(dom.checkoutNeighborhoodSelect.value || "").trim();
+      if (selectedBairroId !== OUT_OF_AREA_VALUE) {
+        outOfAreaDetectedName = "";
+      }
+      syncCheckoutModeFields();
+      refreshCheckoutSummaryUI();
+    });
+
+    dom.btnSwitchToPickupCheckout?.addEventListener("click", () => {
+      deliveryMode = "retirada";
+      selectedBairroId = "";
+      outOfAreaDetectedName = "";
+      const radioRet = document.querySelector('input[name="deliveryMode"][value="retirada"]');
+      if (radioRet) radioRet.checked = true;
+      if (dom.checkoutNeighborhoodSelect) dom.checkoutNeighborhoodSelect.value = "";
+      syncCheckoutModeFields();
       refreshCheckoutSummaryUI();
     });
 
@@ -2251,8 +2442,22 @@
       navigator.serviceWorker.register("sw.js").catch(() => {});
     }
 
-    // Cupom de desconto no carrinho
-    dom.btnApplyCoupon?.addEventListener("click", applyDiscountCoupon);
+    // Cupom de desconto no carrinho e no checkout
+    dom.btnApplyCoupon?.addEventListener("click", () => applyDiscountCoupon("cart"));
+    dom.btnApplyCheckoutCoupon?.addEventListener("click", () => applyDiscountCoupon("checkout"));
+    dom.btnRemoveCheckoutCoupon?.addEventListener("click", removeDiscountCoupon);
+    dom.couponInput?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        applyDiscountCoupon("cart");
+      }
+    });
+    dom.checkoutCouponInput?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        applyDiscountCoupon("checkout");
+      }
+    });
 
     // Login, Cadastro e Histórico do Cliente
     dom.openCustomerAuthBtn?.addEventListener("click", () => {

@@ -82,7 +82,7 @@
         </span>
         <span>
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
-          <span id="trustBarText3">Pix, Cartão Online ou na Entrega</span>
+          <span id="trustBarText3">Pagamento facilitado</span>
         </span>
       </div>
     </div>
@@ -170,7 +170,7 @@
           <ul id="heroCardList" class="highlight-list">
             <li id="heroDeliveryRule"><strong>Entrega Motoboy:</strong> consulte a taxa fixa abaixo.</li>
             <li id="heroMinOrderRule"><strong>Pedido mínimo:</strong> sem valor mínimo.</li>
-            <li id="heroPaymentRule"><strong>Pagamento flexível:</strong> online ou na entrega.</li>
+            <li id="heroPaymentRule"><strong>Pagamento:</strong> consulte as opções desta loja.</li>
           </ul>
         </div>
       </div>
@@ -259,7 +259,7 @@
 
         <div>
           <h4>Pagamento e Entrega</h4>
-          <p id="footerPaymentText" class="footer-text">Pague online via Mercado Pago ou na entrega conforme disponibilidade da loja.</p>
+          <p id="footerPaymentText" class="footer-text">Confira as opções de pagamento e entrega disponíveis nesta loja.</p>
           <div style="display:flex;gap:14px;align-items:center;margin-top:12px;">
             <a id="footerAdminLink" href="admin.html" rel="nofollow" class="btn-link-muted" style="margin-top:0;">Painel do Lojista</a>
           </div>
@@ -378,8 +378,8 @@
                 <input type="text" id="custName" required placeholder="Seu nome e sobrenome" />
               </div>
               <div class="form-group">
-                <label id="custCpfLabel" for="custCpf">CPF *</label>
-                <input type="text" id="custCpf" required placeholder="000.000.000-00" maxlength="14" />
+                <label id="custCpfLabel" for="custCpf">CPF (opcional)</label>
+                <input type="text" id="custCpf" placeholder="000.000.000-00" maxlength="14" />
               </div>
             </div>
 
@@ -389,8 +389,8 @@
                 <input type="tel" id="custWhatsapp" required placeholder="(11) 99999-9999" />
               </div>
               <div class="form-group">
-                <label id="custEmailLabel" for="custEmail">E-mail *</label>
-                <input type="email" id="custEmail" required placeholder="seuemail@exemplo.com" />
+                <label id="custEmailLabel" for="custEmail">E-mail (opcional)</label>
+                <input type="email" id="custEmail" placeholder="seuemail@exemplo.com" />
               </div>
             </div>
 
@@ -434,6 +434,13 @@
                 </div>
               </div>
 
+              <div id="checkoutOutOfAreaBox" class="min-order-warning out-of-area-box hidden" role="alert">
+                <div id="checkoutOutOfAreaText">Este bairro está fora da área de entrega via motoboy desta loja.</div>
+                <button type="button" id="btnSwitchToPickupCheckout" class="btn btn-outline btn-sm" style="margin-top:8px;">
+                  🏪 Retirar na Loja (Grátis)
+                </button>
+              </div>
+
               <div class="form-group" style="margin-top:12px;">
                 <label for="checkoutReference">Ponto de Referência</label>
                 <input type="text" id="checkoutReference" maxlength="140" placeholder="Ex: Próximo à padaria, portão verde..." />
@@ -459,6 +466,16 @@
                 </label>
                 <div id="changePreviewText" class="change-preview-text hidden"></div>
               </div>
+            </div>
+
+            <div id="checkoutCouponBox" class="coupon-box checkout-coupon-box hidden">
+              <label for="checkoutCouponInput">Cupom de desconto:</label>
+              <div class="coupon-row">
+                <input type="text" id="checkoutCouponInput" placeholder="Ex: BEMVINDO10" maxlength="32" autocomplete="off" />
+                <button id="btnApplyCheckoutCoupon" type="button" class="btn btn-outline btn-sm">Aplicar</button>
+                <button id="btnRemoveCheckoutCoupon" type="button" class="btn btn-ghost btn-sm hidden">Remover</button>
+              </div>
+              <div id="checkoutCouponFeedback" class="coupon-feedback hidden"></div>
             </div>
 
             <div class="checkout-summary-box">
