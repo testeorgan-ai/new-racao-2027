@@ -160,6 +160,7 @@
       "btnSaveProduct",
       "btnCancelEdit",
       "adminProdCount",
+      "btnImportStarterCatalog",
       "adminSearchProd",
       "adminProductsList",
       "categoryForm",
@@ -432,7 +433,7 @@
     stopOrdersAutoPolling();
     knownOrderIds.clear();
     ordersInitialLoaded = false;
-    document.title = "Painel do Lojista — PetDelivery SaaS";
+    document.title = "Painel do Lojista — PAR Pets";
     await window.supabaseClient?.auth.signOut();
     currentSession = null;
     ownerLojas = [];
@@ -867,6 +868,316 @@
     renderProductsList();
   }
 
+  // Catálogo base Pet Shop para onboarding rápido (inserido como rascunho/oculto)
+  const STARTER_PET_CATALOG = [
+    {
+      categoria: "Rações Cães",
+      nome: "Ração Cães Adultos Carne e Arroz",
+      descricao: "Alimento completo e balanceado para cães adultos. Ajuste o preço e adicione a foto antes de ativar.",
+      preco: 159.9,
+      estoque: 40,
+      dias_recompra: 30,
+      atributos: { marca: "Modelo", especie: "Cães", idade_pet: "Adulto", porte: "Todos os portes", sabor: "Carne e Arroz" },
+      variacoes: [
+        { label: "1kg", preco: 16.9, estoque: 10 },
+        { label: "10,1kg", preco: 119.9, estoque: 10 },
+        { label: "15kg", preco: 159.9, estoque: 10 },
+        { label: "Granel (kg)", preco: 14.9, estoque: 10 }
+      ]
+    },
+    {
+      categoria: "Rações Cães",
+      nome: "Ração Cães Filhotes Frango e Arroz",
+      descricao: "Ração rica em proteínas e cálcio para o crescimento saudável de filhotes. Revise preço e foto.",
+      preco: 179.9,
+      estoque: 30,
+      dias_recompra: 30,
+      atributos: { marca: "Modelo", especie: "Cães", idade_pet: "Filhote", porte: "Todos os portes", sabor: "Frango e Arroz" },
+      variacoes: [
+        { label: "1kg", preco: 18.9, estoque: 10 },
+        { label: "10,1kg", preco: 134.9, estoque: 10 },
+        { label: "15kg", preco: 179.9, estoque: 10 }
+      ]
+    },
+    {
+      categoria: "Rações Cães",
+      nome: "Ração Cães Raças Pequenas Frango",
+      descricao: "Grãos adaptados para cães de pequeno porte e mini. Revise preço e foto.",
+      preco: 139.9,
+      estoque: 30,
+      dias_recompra: 30,
+      atributos: { marca: "Modelo", especie: "Cães", idade_pet: "Adulto", porte: "Pequeno / Mini", sabor: "Frango" },
+      variacoes: [
+        { label: "1kg", preco: 17.9, estoque: 10 },
+        { label: "3kg", preco: 49.9, estoque: 10 },
+        { label: "10,1kg", preco: 139.9, estoque: 10 }
+      ]
+    },
+    {
+      categoria: "Rações Gatos",
+      nome: "Ração Gatos Castrados Carne",
+      descricao: "Controle urinário e peso ideal para gatos castrados. Ajuste preço, marca e foto.",
+      preco: 149.9,
+      estoque: 40,
+      dias_recompra: 30,
+      atributos: { marca: "Modelo", especie: "Gatos", idade_pet: "Adulto", porte: "Todos os portes", sabor: "Carne" },
+      variacoes: [
+        { label: "1kg", preco: 21.9, estoque: 10 },
+        { label: "3kg", preco: 58.9, estoque: 10 },
+        { label: "10,1kg", preco: 149.9, estoque: 10 },
+        { label: "Granel (kg)", preco: 18.9, estoque: 10 }
+      ]
+    },
+    {
+      categoria: "Rações Gatos",
+      nome: "Ração Gatos Adultos Frango",
+      descricao: "Nutrição diária completa para gatos adultos com sabor irresistível.",
+      preco: 139.9,
+      estoque: 30,
+      dias_recompra: 30,
+      atributos: { marca: "Modelo", especie: "Gatos", idade_pet: "Adulto", porte: "Todos os portes", sabor: "Frango" },
+      variacoes: [
+        { label: "1kg", preco: 19.9, estoque: 10 },
+        { label: "10,1kg", preco: 139.9, estoque: 10 },
+        { label: "Granel (kg)", preco: 16.9, estoque: 10 }
+      ]
+    },
+    {
+      categoria: "Petiscos",
+      nome: "Sachê Gatos Adultos Carne 85g",
+      descricao: "Alimento úmido saboroso para complementar a hidratação diária do gato.",
+      preco: 3.49,
+      estoque: 50,
+      dias_recompra: null,
+      atributos: { marca: "Modelo", especie: "Gatos", idade_pet: "Adulto", porte: "Todos os portes", sabor: "Carne" },
+      variacoes: []
+    },
+    {
+      categoria: "Petiscos",
+      nome: "Sachê Cães Adultos Frango 100g",
+      descricao: "Alimento úmido nutritivo para cães de todos os portes.",
+      preco: 3.9,
+      estoque: 50,
+      dias_recompra: null,
+      atributos: { marca: "Modelo", especie: "Cães", idade_pet: "Adulto", porte: "Todos os portes", sabor: "Frango" },
+      variacoes: []
+    },
+    {
+      categoria: "Petiscos",
+      nome: "Petisco Dental para Cães (7 un.)",
+      descricao: "Ajuda a reduzir o tártaro e manter o hálito fresco.",
+      preco: 29.9,
+      estoque: 20,
+      dias_recompra: null,
+      atributos: { marca: "Modelo", especie: "Cães", idade_pet: "Adulto", porte: "Todos os portes", sabor: "Original" },
+      variacoes: []
+    },
+    {
+      categoria: "Higiene & Banho",
+      nome: "Areia Higiênica para Gatos",
+      descricao: "Alta absorção e controle de odores para caixa de areia.",
+      preco: 14.9,
+      estoque: 30,
+      dias_recompra: 20,
+      atributos: { marca: "Modelo", especie: "Gatos", idade_pet: "Todas as idades", porte: "Todos os portes", sabor: "" },
+      variacoes: [
+        { label: "4kg", preco: 14.9, estoque: 15 },
+        { label: "12kg", preco: 38.9, estoque: 15 }
+      ]
+    },
+    {
+      categoria: "Higiene & Banho",
+      nome: "Tapete Higiênico para Cães 30 unidades",
+      descricao: "Camada absorvente com abas adesivas e atrativo canino.",
+      preco: 54.9,
+      estoque: 20,
+      dias_recompra: 30,
+      atributos: { marca: "Modelo", especie: "Cães", idade_pet: "Todas as idades", porte: "Todos os portes", sabor: "" },
+      variacoes: []
+    },
+    {
+      categoria: "Higiene & Banho",
+      nome: "Shampoo Neutro Cães e Gatos 500ml",
+      descricao: "Fórmula suave para banho frequente sem agredir a pele do pet.",
+      preco: 19.9,
+      estoque: 15,
+      dias_recompra: null,
+      atributos: { marca: "Modelo", especie: "Cães e Gatos", idade_pet: "Todas as idades", porte: "Todos os portes", sabor: "" },
+      variacoes: []
+    },
+    {
+      categoria: "Farmácia Pet",
+      nome: "Antipulgas e Carrapatos (Uso Oral)",
+      descricao: "Proteção eficaz contra pulgas e carrapatos. Defina marca, peso e preço antes de publicar.",
+      preco: 69.9,
+      estoque: 10,
+      dias_recompra: 30,
+      atributos: { marca: "Modelo", especie: "Cães", idade_pet: "Adulto", porte: "Pequeno / Mini", sabor: "" },
+      variacoes: []
+    }
+  ];
+
+  async function handleImportStarterCatalog() {
+    const client = window.supabaseClient;
+    if (!client || !currentLoja) return;
+
+    const existingNames = new Set(
+      products.map((p) => String(p.nome || "").trim().toLowerCase())
+    );
+    let toInsert = STARTER_PET_CATALOG.filter(
+      (item) => !existingNames.has(item.nome.trim().toLowerCase())
+    );
+
+    if (toInsert.length === 0) {
+      showToast(
+        "Base já importada",
+        "Todos os produtos do catálogo base já existem nesta loja.",
+        "info"
+      );
+      return;
+    }
+
+    const activePlan = getActivePlanInfo();
+    if (activePlan?.limite_produtos) {
+      const remaining = Math.max(0, Number(activePlan.limite_produtos) - products.length);
+      if (remaining <= 0) {
+        showToast(
+          "Limite do plano atingido",
+          `Seu plano atual permite até ${activePlan.limite_produtos} produtos. Faça upgrade para importar mais itens.`,
+          "warning"
+        );
+        switchAdminTab("assinatura");
+        return;
+      }
+      if (toInsert.length > remaining) {
+        toInsert = toInsert.slice(0, remaining);
+      }
+    }
+
+    const ok = await showConfirm({
+      title: "Importar Catálogo Base Pet Shop",
+      message: `Serão criados ${toInsert.length} produtos essenciais (rações com pesos e granel, sachês, areia, tapete, shampoo e antipulgas) como RASCUNHO (Ocultos na vitrine) para você ajustar marca, preço e foto antes de ativar.`,
+      confirmText: "Importar Rascunhos"
+    });
+    if (!ok) return;
+
+    if (dom.btnImportStarterCatalog) dom.btnImportStarterCatalog.disabled = true;
+
+    try {
+      const existingCatSlugs = new Set(categories.map((c) => c.slug));
+      const missingCats = [...new Set(toInsert.map((i) => i.categoria))]
+        .filter((name) => !existingCatSlugs.has(slugify(name)))
+        .map((name, idx) => ({
+          loja_id: currentLoja.id,
+          nome: name,
+          slug: slugify(name),
+          ordem: categories.length + idx,
+          ativo: true
+        }));
+
+      if (missingCats.length > 0) {
+        await client.from("categorias").insert(missingCats);
+        await loadCategories();
+      }
+
+      const catByName = new Map(categories.map((c) => [c.nome.toLowerCase(), c.id]));
+      const rows = toInsert.map((item) => ({
+        loja_id: currentLoja.id,
+        categoria_id: catByName.get(item.categoria.toLowerCase()) || null,
+        categoria: item.categoria,
+        nome: item.nome,
+        descricao: item.descricao,
+        preco: item.preco,
+        preco_promocional: null,
+        dias_recompra: item.dias_recompra,
+        estoque: item.estoque,
+        imagem_url: "",
+        variacoes: item.variacoes,
+        atributos: normalizePetAttributes(item.atributos),
+        destaque: false,
+        ativo: false
+      }));
+
+      const { error } = await client.from("produtos").insert(rows);
+      if (error) throw error;
+
+      await loadProducts();
+      showToast(
+        `${rows.length} produtos base importados!`,
+        "Eles estão marcados como (Oculto). Clique em Editar para ajustar preço/foto e marcar como Ativo.",
+        "success",
+        7500
+      );
+    } catch (err) {
+      showToast("Erro ao importar base Pet", err.message, "error");
+    } finally {
+      if (dom.btnImportStarterCatalog) dom.btnImportStarterCatalog.disabled = false;
+    }
+  }
+
+  function didOrderDeductStock(order) {
+    if (!order) return false;
+    if (["pago", "em_preparo", "saiu_entrega", "entregue"].includes(order.status)) {
+      return true;
+    }
+    return order.status === "aguardando_preparo" && order.forma_pagamento !== "mp_online";
+  }
+
+  async function restoreCancelledOrderStock(order) {
+    const client = window.supabaseClient;
+    if (!client || !currentLoja || !order) return 0;
+
+    const itens = Array.isArray(order.itens_resumo) ? order.itens_resumo : [];
+    const byProd = new Map();
+    for (const item of itens) {
+      const pid = String(item?.produto_id || item?.id || "").trim();
+      if (!pid) continue;
+      const qty = Math.max(1, parseInt(item.quantidade || 1, 10));
+      const varLabel = String(item.variacao_label || "").trim();
+      if (!byProd.has(pid)) byProd.set(pid, []);
+      byProd.get(pid).push({ varLabel, qty });
+    }
+
+    let restoredItems = 0;
+    for (const [prodId, additions] of byProd.entries()) {
+      const { data: prod, error } = await client
+        .from("produtos")
+        .select("id, estoque, variacoes")
+        .eq("id", prodId)
+        .eq("loja_id", currentLoja.id)
+        .maybeSingle();
+      if (error || !prod) continue;
+
+      const vars = normalizeProductVariations(prod.variacoes);
+      let nextEstoque = Math.max(0, Number(prod.estoque || 0));
+
+      if (vars.length > 0) {
+        for (const add of additions) {
+          const idx = vars.findIndex((v) => v.label.toLowerCase() === add.varLabel.toLowerCase());
+          if (idx >= 0) {
+            vars[idx].estoque = Math.max(0, Number(vars[idx].estoque || 0) + add.qty);
+          } else {
+            nextEstoque += add.qty;
+          }
+          restoredItems += add.qty;
+        }
+        nextEstoque = vars.reduce((s, v) => s + Number(v.estoque || 0), 0);
+      } else {
+        const totalQty = additions.reduce((s, a) => s + a.qty, 0);
+        nextEstoque += totalQty;
+        restoredItems += totalQty;
+      }
+
+      await client
+        .from("produtos")
+        .update({ estoque: nextEstoque, variacoes: vars })
+        .eq("id", prodId)
+        .eq("loja_id", currentLoja.id);
+    }
+
+    return restoredItems;
+  }
+
   function renderProductsList() {
     if (!dom.adminProductsList) return;
     const q = String(dom.adminSearchProd?.value || "").trim().toLowerCase();
@@ -1094,7 +1405,7 @@
     document.title =
       pendingActionCount > 0
         ? `(${pendingActionCount}) Novo Pedido! — ${currentLoja?.nome || "Painel"}`
-        : `${currentLoja?.nome || "Painel do Lojista"} — PetDelivery SaaS`;
+        : `${currentLoja?.nome || "Painel do Lojista"} — PAR Pets`;
   }
 
   function stopOrdersAutoPolling() {
@@ -1263,7 +1574,7 @@
                 </small>
               </div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-                <select class="store-switcher-select" data-order-status="${escapeHTML(order.id)}">
+                <select class="store-switcher-select" data-order-status="${escapeHTML(order.id)}" ${order.status === "cancelado" ? "disabled title=\"Pedido cancelado (estoque já estornado)\"" : ""}>
                   ${statuses
                     .map(
                       (st) =>
@@ -1596,6 +1907,7 @@
 
     dom.productForm?.addEventListener("submit", handleSaveProduct);
     dom.btnCancelEdit?.addEventListener("click", resetProductForm);
+    dom.btnImportStarterCatalog?.addEventListener("click", handleImportStarterCatalog);
     dom.adminSearchProd?.addEventListener("input", renderProductsList);
 
     dom.adminProductsList?.addEventListener("click", async (e) => {
@@ -1683,6 +1995,30 @@
       if (!sel) return;
       const orderId = sel.getAttribute("data-order-status");
       const nextStatus = sel.value;
+      const prevOrder = orders.find((o) => o.id === orderId);
+      if (!prevOrder) return;
+
+      if (prevOrder.status === "cancelado") {
+        sel.value = "cancelado";
+        showToast("Pedido já cancelado", "Não é possível reabrir um pedido cancelado.", "warning");
+        return;
+      }
+
+      const shouldRestoreStock = nextStatus === "cancelado" && didOrderDeductStock(prevOrder);
+      if (nextStatus === "cancelado") {
+        const confirmed = await showConfirm({
+          title: `Cancelar Pedido #${prevOrder.protocolo}`,
+          message: shouldRestoreStock
+            ? "Cancelar este pedido? As quantidades compradas serão devolvidas automaticamente ao estoque dos produtos."
+            : "Confirmar cancelamento deste pedido?",
+          confirmText: "Confirmar Cancelamento",
+          danger: true
+        });
+        if (!confirmed) {
+          sel.value = prevOrder.status;
+          return;
+        }
+      }
 
       const { error } = await window.supabaseClient
         .from("pedidos")
@@ -1691,12 +2027,33 @@
         .eq("loja_id", currentLoja.id);
 
       if (error) {
+        sel.value = prevOrder.status;
         showToast("Erro ao atualizar pedido", error.message, "error");
+        return;
+      }
+
+      if (shouldRestoreStock) {
+        try {
+          const restored = await restoreCancelledOrderStock(prevOrder);
+          await loadProducts();
+          showToast(
+            "Pedido cancelado e estoque estornado!",
+            `${restored} unidade(s) devolvida(s) ao estoque da loja.`,
+            "success"
+          );
+        } catch (restoreErr) {
+          showToast(
+            "Pedido cancelado (verifique estoque)",
+            restoreErr.message || "Não foi possível estornar todos os itens automaticamente.",
+            "warning"
+          );
+        }
       } else {
         showToast("Status atualizado!", formatOrderStatusLabel(nextStatus), "success");
-        await loadOrders();
-        await loadDashboardOrders({ silent: true });
       }
+
+      await loadOrders();
+      await loadDashboardOrders({ silent: true });
     });
 
     dom.adminOrdersList?.addEventListener("click", async (e) => {
@@ -2735,7 +3092,7 @@
     const isPriority = Boolean(activePlan?.suporte_24h_prioritario);
     const msg = isPriority
       ? `[PRIORIDADE 24H ENTERPRISE] Olá! Loja ${currentLoja?.nome || ""} (${currentLoja?.slug || ""}) precisa de suporte.`
-      : `Olá! Preciso de suporte no meu painel PetDelivery SaaS (${currentLoja?.nome || ""}).`;
+      : `Olá! Preciso de suporte no meu painel PAR Pets (${currentLoja?.nome || ""}).`;
     dom.btnSaasSupport.href = buildWhatsAppUrl(saasSupportPhoneRaw, msg);
     dom.btnSaasSupport.textContent = isPriority ? "⚡ Suporte 24h Prioritário" : "Suporte SaaS";
     dom.btnSaasSupport.classList.remove("hidden");
@@ -3599,7 +3956,7 @@
     try {
       const { data, error } = await client
         .from("saas_config")
-        .select("permitir_auto_cadastro, aviso_global_lojistas, whatsapp_suporte_saas")
+        .select("permitir_auto_cadastro, manutencao_global, mensagem_manutencao, aviso_global_lojistas, whatsapp_suporte_saas")
         .eq("id", 1)
         .maybeSingle();
 
@@ -3612,8 +3969,13 @@
       }
 
       const notice = String(data.aviso_global_lojistas || "").trim();
+      const maintOn = data.manutencao_global === true;
+      const maintMsg = String(data.mensagem_manutencao || "").trim() || "Plataforma em manutenção programada.";
       if (dom.saasGlobalNoticeBanner && dom.saasGlobalNoticeText) {
-        if (notice) {
+        if (maintOn) {
+          dom.saasGlobalNoticeText.textContent = `Modo manutenção global ativo: "${maintMsg}" (vitrines e novos pedidos estão pausados até desativar em /superadmin).`;
+          dom.saasGlobalNoticeBanner.classList.remove("hidden");
+        } else if (notice) {
           dom.saasGlobalNoticeText.textContent = notice;
           dom.saasGlobalNoticeBanner.classList.remove("hidden");
         } else {

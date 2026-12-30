@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Painel do Lojista — PetDelivery SaaS</title>
+  <title>Painel do Lojista — PAR Pets</title>
   <meta name="robots" content="noindex, nofollow" />
   <meta name="theme-color" content="#16a34a" id="metaThemeColor" />
   <link rel="icon" type="image/x-icon" href="assets/img/favicon.ico" />
@@ -19,11 +19,19 @@
   <!-- TELA DE LOGIN / CADASTRO DO LOJISTA (SUPABASE AUTH) -->
   <section id="loginSection" class="login-wrapper">
     <div class="modal-card login-card">
-      <div class="logo-fallback" style="display:flex;justify-content:center;margin-bottom:20px;">
-        <span class="logo-icon-circle">🐾</span>
-        <div class="logo-text-group">
-          <span class="logo-title">PetDelivery SaaS</span>
-          <span class="logo-sub">PAINEL MULTI-LOJAS</span>
+      <div style="display:flex;justify-content:center;margin-bottom:20px;">
+        <img
+          src="assets/img/logo-horizontal.png"
+          alt="PAR Pets"
+          style="height:48px;width:auto;object-fit:contain;"
+          onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"
+        />
+        <div class="logo-fallback" style="display:none;justify-content:center;">
+          <span class="logo-icon-circle">🐾</span>
+          <div class="logo-text-group">
+            <span class="logo-title">PAR Pets</span>
+            <span class="logo-sub">PAINEL MULTI-LOJAS</span>
+          </div>
         </div>
       </div>
 
@@ -443,9 +451,14 @@
           </div>
 
           <div class="admin-panel">
-            <div class="panel-header-row">
-              <h2>Produtos da Loja</h2>
-              <span id="adminProdCount" class="results-subtitle">0 itens</span>
+            <div class="panel-header-row" style="flex-wrap:wrap;gap:10px;">
+              <div>
+                <h2>Produtos da Loja</h2>
+                <span id="adminProdCount" class="results-subtitle">0 itens</span>
+              </div>
+              <button type="button" id="btnImportStarterCatalog" class="btn btn-outline btn-sm">
+                📦 Importar Base Pet (Rascunho)
+              </button>
             </div>
             <div class="search-box" style="max-width:none;margin-bottom:14px;">
               <input type="search" id="adminSearchProd" placeholder="Buscar produto, marca ou categoria..." />

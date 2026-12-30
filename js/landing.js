@@ -1,5 +1,5 @@
 // ============================================================================
-// PÁGINA DE CAPTAÇÃO COMERCIAL (/vender e /planos) — PETDELIVERY SAAS
+// PÁGINA DE CAPTAÇÃO COMERCIAL (/vender e /planos) — PAR PETS
 // ============================================================================
 (function () {
   const { formatBRL, escapeHTML, buildWhatsAppUrl } = window.StoreUtils;
@@ -22,7 +22,7 @@
     {
       codigo: "pro",
       nome: "Plano Pro",
-      descricao: "Produtos ilimitados, domínio próprio, MP Online e cupons de desconto.",
+      descricao: "Produtos ilimitados, domínio próprio, MP Online, taxas por bairro e cupons.",
       preco_mensal: 89.9,
       dias_ciclo: 30,
       destaque: true,
@@ -30,7 +30,7 @@
         "Produtos ilimitados",
         "Domínio próprio (sualoja.com.br)",
         "Mercado Pago Online (Pix e Cartão no site)",
-        "Cupons de desconto promocionais"
+        "Taxas de entrega por bairro e cupons"
       ]
     },
     {
@@ -67,7 +67,10 @@
       "lpPlansGrid",
       "lpFinalCtaBtn",
       "lpFooterYear",
-      "lpWhatsappFloat"
+      "lpWhatsappFloat",
+      "btnOpenLegalModal",
+      "lpLegalModal",
+      "closeLpLegalModal"
     ];
     for (const id of ids) {
       dom[id] = document.getElementById(id);
@@ -166,7 +169,17 @@
       renderPlans(loadedPlans, currentAllowSelfSignup, currentSupportWhatsappUrl);
     });
 
-    const platformName = String(window.PLATFORM_CONFIG?.platformName || "PetDelivery SaaS").trim();
+    dom.btnOpenLegalModal?.addEventListener("click", () => {
+      dom.lpLegalModal?.classList.add("active");
+    });
+    dom.closeLpLegalModal?.addEventListener("click", () => {
+      dom.lpLegalModal?.classList.remove("active");
+    });
+    dom.lpLegalModal?.addEventListener("click", (e) => {
+      if (e.target === dom.lpLegalModal) dom.lpLegalModal.classList.remove("active");
+    });
+
+    const platformName = String(window.PLATFORM_CONFIG?.platformName || "PAR Pets").trim();
     if (dom.lpBrandName) dom.lpBrandName.textContent = platformName;
     if (dom.lpFooterYear) {
       dom.lpFooterYear.textContent = `© ${new Date().getFullYear()} ${platformName} — Plataforma Multi-Lojas para Casas de Ração e Pet Shops.`;
@@ -213,7 +226,7 @@
           if (rawPhone) {
             whatsappUrl = buildWhatsAppUrl(
               rawPhone,
-              "Olá! Vi a página da plataforma PetDelivery SaaS e quero cadastrar minha Casa de Ração."
+              "Olá! Vi a página da plataforma PAR Pets e quero cadastrar minha Casa de Ração."
             );
           }
         }

@@ -34,6 +34,29 @@ module.exports = async (req, res) => {
       return res.status(400).json({ error: "Identificador de loja (loja_id) inválido." });
     }
 
+    const { supabaseUrl, serviceKey } = getSupabaseConfig();
+
+    // Respeita modo de manutenção global configurado em /superadmin
+    if (supabaseUrl && serviceKey) {
+      try {
+        const maintRes = await fetch(
+          `${supabaseUrl}/rest/v1/saas_config?id=eq.1&select=manutencao_global,mensagem_manutencao&limit=1`,
+          { method: "GET", headers: buildSupabaseHeaders(serviceKey, false) }
+        );
+        if (maintRes.ok) {
+          const maintRows = await maintRes.json();
+          const maint = Array.isArray(maintRows) ? maintRows[0] : null;
+          if (maint?.manutencao_global === true) {
+            return res.status(503).json({
+              error:
+                maint.mensagem_manutencao ||
+                "Plataforma em manutenção programada. Voltamos em instantes!"
+            });
+          }
+        }
+      } catch (_) {}
+    }
+
     const loja = await getLojaByIdServer(lojaId);
     if (!loja) {
       return res.status(404).json({ error: "Loja não encontrada ou inativa." });
@@ -99,7 +122,6 @@ module.exports = async (req, res) => {
 
     let enderecoEntrega = {};
     let matchedBairroRow = null;
-    const { supabaseUrl, serviceKey } = getSupabaseConfig();
 
     if (tipoEntrega === "entrega") {
       const rawAddr = body.endereco_entrega && typeof body.endereco_entrega === "object"

@@ -106,17 +106,23 @@ security definer
 set search_path = public
 as $$
 declare
+  v_permitir_cadastro boolean := true;
   v_dias_trial integer := 0;
   v_plano_trial text := 'pro';
   v_is_first_store boolean := false;
 begin
   if coalesce(current_setting('request.jwt.claim.role', true), '') = 'authenticated' then
     select
+      coalesce(sc.permitir_auto_cadastro, true),
       coalesce(sc.dias_teste_gratis, 0),
       coalesce(sc.plano_teste_gratis, 'pro')
-    into v_dias_trial, v_plano_trial
+    into v_permitir_cadastro, v_dias_trial, v_plano_trial
     from public.saas_config sc
     where sc.id = 1;
+
+    if not coalesce(v_permitir_cadastro, true) then
+      raise exception 'Novos cadastros de loja estão temporariamente pausados. Fale com o suporte.';
+    end if;
 
     if v_plano_trial not in ('basico', 'pro', 'enterprise') then
       v_plano_trial := 'pro';
@@ -512,6 +518,43 @@ drop trigger if exists trg_produtos_updated_at on public.produtos;
 create trigger trg_produtos_updated_at
   before update on public.produtos
   for each row execute function public.set_updated_at();
+
+create or replace function public.enforce_produtos_plan_limit()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_limite integer;
+  v_atual integer;
+begin
+  if coalesce(current_setting('request.jwt.claim.role', true), '') = 'authenticated' then
+    select p.limite_produtos
+      into v_limite
+      from public.lojas l
+      join public.planos_saas p on p.codigo = l.plano
+     where l.id = new.loja_id;
+
+    if v_limite is not null then
+      select count(*)
+        into v_atual
+        from public.produtos pr
+       where pr.loja_id = new.loja_id;
+
+      if v_atual >= v_limite then
+        raise exception 'Limite de % produtos do seu plano atingido. Faça upgrade para cadastrar mais itens.', v_limite;
+      end if;
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_produtos_enforce_plan_limit on public.produtos;
+create trigger trg_produtos_enforce_plan_limit
+  before insert on public.produtos
+  for each row execute function public.enforce_produtos_plan_limit();
 
 create table if not exists public.pedidos (
   id uuid primary key default gen_random_uuid(),

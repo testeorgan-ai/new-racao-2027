@@ -241,7 +241,7 @@ module.exports = async (req, res) => {
         email: auth.user.email
       },
       external_reference: `saas:${fatura.id}`,
-      statement_descriptor: "PETDELIVERY SAAS",
+      statement_descriptor: "PARPETS",
       notification_url: `${webhookBase}/api/webhook-saas-mp`,
       back_urls: {
         success: `${backBase}&assinatura=sucesso`,

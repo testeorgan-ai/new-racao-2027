@@ -141,6 +141,14 @@ module.exports = async (req, res) => {
       return res.status(405).json({ error: "Método não permitido." });
     }
 
+    const cronSecret = String(process.env.CRON_SECRET || "").trim();
+    if (cronSecret.length > 0) {
+      const authHeader = String(req.headers?.authorization || "").trim();
+      if (authHeader !== `Bearer ${cronSecret}`) {
+        return res.status(401).json({ error: "Não autorizado." });
+      }
+    }
+
     if (!isWebPushConfigured()) {
       return res.status(200).json({ ok: true, skipped: "vapid_unconfigured" });
     }

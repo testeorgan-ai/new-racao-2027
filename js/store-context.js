@@ -244,6 +244,26 @@
       };
     }
 
+    // 0. Verifica modo de manutenção global configurado em /superadmin
+    try {
+      const { data: saasCfg } = await client
+        .from("saas_config")
+        .select("manutencao_global, mensagem_manutencao")
+        .eq("id", 1)
+        .maybeSingle();
+      if (saasCfg?.manutencao_global === true) {
+        return {
+          ok: false,
+          reason: "maintenance",
+          slug: "",
+          availableStores: [],
+          message:
+            String(saasCfg.mensagem_manutencao || "").trim() ||
+            "Plataforma em manutenção programada. Voltamos em instantes!"
+        };
+      }
+    } catch (_) {}
+
     // 1. Tenta resolver primeiro pelo domínio próprio (ex: racoessilva.com.br)
     const currentHost = normalizeHostname(window.location.hostname);
     if (!isPlatformHost(currentHost)) {
@@ -366,6 +386,7 @@
     const notFoundView = document.getElementById("storeNotFoundView");
     const titleEl = document.getElementById("storeNotFoundTitle");
     const msgEl = document.getElementById("storeNotFoundMessage");
+    const slugForm = document.getElementById("storeSlugFinderForm");
     const slugInput = document.getElementById("storeSlugFinderInput");
     const listEl = document.getElementById("availableStoresList");
 
@@ -378,13 +399,19 @@
       notFoundView.classList.remove("hidden");
     }
 
+    if (slugForm) {
+      slugForm.classList.toggle("hidden", reason === "maintenance");
+    }
+
     if (titleEl) {
       titleEl.textContent =
-        reason === "missing_slug"
-          ? "Selecione uma Casa de Ração"
-          : reason === "missing_config"
-            ? "Plataforma aguardando configuração"
-            : "Loja não encontrada ou inativa";
+        reason === "maintenance"
+          ? "Plataforma em manutenção"
+          : reason === "missing_slug"
+            ? "Selecione uma Casa de Ração"
+            : reason === "missing_config"
+              ? "Plataforma aguardando configuração"
+              : "Loja não encontrada ou inativa";
     }
 
     if (msgEl) {

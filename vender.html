@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PetDelivery SaaS | Crie a Loja Online de Delivery da Sua Casa de Ração</title>
+  <title>PAR Pets | Crie a Loja Online de Delivery da Sua Casa de Ração</title>
   <meta name="theme-color" content="#16a34a" />
   <meta name="description" content="Sistema completo de delivery local para Casas de Ração e Pet Shops. 0% de comissão sobre vendas, venda por kg ou granel, Pix e motoboy próprio." />
 
   <meta property="og:type" content="website" />
   <meta property="og:locale" content="pt_BR" />
-  <meta property="og:title" content="PetDelivery SaaS — Sua Casa de Ração Vendendo Online Sem Comissão" />
+  <meta property="og:title" content="PAR Pets — Sua Casa de Ração Vendendo Online Sem Comissão" />
   <meta property="og:description" content="Monte sua vitrine com peso e granel, entrega local via motoboy, pagamento online ou na entrega e notificações no celular." />
   <meta property="og:image" content="https://new-racao-2027.vercel.app/assets/img/og-image.png" />
   <meta property="og:image:width" content="1200" />
@@ -31,11 +31,17 @@
   <!-- CABEÇALHO -->
   <header class="lp-header">
     <div class="container lp-header-inner">
-      <a href="#topo" class="brand-logo">
-        <div class="logo-fallback" style="display:flex;">
+      <a href="#topo" class="brand-logo" aria-label="PAR Pets">
+        <img
+          src="assets/img/logo-horizontal.png"
+          alt="PAR Pets"
+          class="lp-brand-logo-img"
+          onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"
+        />
+        <div class="logo-fallback" style="display:none;">
           <span class="logo-icon-circle">🐾</span>
           <div class="logo-text-group">
-            <span id="lpBrandName" class="logo-title">PetDelivery SaaS</span>
+            <span id="lpBrandName" class="logo-title">PAR Pets</span>
             <span class="logo-sub">DELIVERY PARA PET &amp; RAÇÃO</span>
           </div>
         </div>
@@ -69,6 +75,9 @@
 
         <div class="lp-hero-ctas">
           <a id="lpHeroPrimaryCta" href="#planos" class="btn btn-primary">Ver Planos e Começar Agora →</a>
+          <a href="/?loja=mongapet" target="_blank" rel="noopener noreferrer" class="btn btn-outline">
+            👁️ Ver Loja Demo ao Vivo
+          </a>
           <a id="lpWhatsappBtn" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp hidden">
             Falar no WhatsApp
           </a>
@@ -158,8 +167,8 @@
 
         <div class="lp-feature-card">
           <div class="lp-feature-icon">🛵</div>
-          <h3>Motoboy Próprio e Retirada Grátis</h3>
-          <p>Configure taxa fixa de entrega, valor de pedido mínimo e frete grátis automático acima do valor que você escolher.</p>
+          <h3>Taxas por Bairro ou Taxa Fixa</h3>
+          <p>Cobre taxa fixa única ou configure valor, prazo e frete grátis por bairro (Pro+), bloqueando automaticamente áreas fora da rota e oferecendo retirada.</p>
         </div>
 
         <div class="lp-feature-card">
@@ -170,8 +179,8 @@
 
         <div class="lp-feature-card">
           <div class="lp-feature-icon">🔁</div>
-          <h3>Botão "Pedir Novamente"</h3>
-          <p>Quem compra ração todo mês recarrega o último pedido em 1 clique e fecha a compra em segundos no celular.</p>
+          <h3>Dashboard Financeiro &amp; Calendário</h3>
+          <p>Acompanhe faturamento diário, semanal e mensal, fechamento de caixa, calendário clicável, Top Produtos/Bairros e exportação CSV para Excel (Pro+).</p>
         </div>
 
         <div class="lp-feature-card">
@@ -182,8 +191,8 @@
 
         <div class="lp-feature-card">
           <div class="lp-feature-icon">📲</div>
-          <h3>Alertas Push e Switch de Expediente</h3>
-          <p>Pause pedidos com 1 clique no botão Loja Aberta/Fechada e receba alertas de novos pedidos direto no celular via App ntfy.</p>
+          <h3>Comanda Térmica 80mm + Alertas</h3>
+          <p>Alarme sonoro a cada 12s no balcão, impressão térmica 80mm/58mm em 1 clique, botão Loja Aberta/Fechada e push no celular via App ntfy (Enterprise).</p>
         </div>
       </div>
     </div>
@@ -271,7 +280,7 @@
 
         <details class="lp-faq-item">
           <summary>Qual a diferença entre os planos Básico, Pro e Enterprise?</summary>
-          <p>O Básico permite até 50 produtos com login de clientes, sinalizador ao vivo no painel e pagamento na entrega. O Pro libera produtos ilimitados, pagamento online (Mercado Pago), cupons de desconto e domínio próprio. O Enterprise adiciona notificações push no app ntfy, lembretes automáticos de recompra e suporte 24h prioritário.</p>
+          <p>O Básico permite até 50 produtos com login de clientes, sinalizador sonoro a cada 12s, comanda térmica 80mm, Dashboard com calendário e pagamento na entrega. O Pro libera produtos ilimitados, pagamento online (Mercado Pago), taxas por bairro, cupons, relatórios avançados com CSV e domínio próprio. O Enterprise adiciona notificações push no app ntfy, lembretes automáticos de recompra e suporte 24h prioritário.</p>
         </details>
 
         <details class="lp-faq-item">
@@ -298,12 +307,35 @@
     <div class="container">
       <div class="lp-footer-links">
         <a href="/admin">Painel do Lojista</a>
+        <a href="/?loja=mongapet" target="_blank" rel="noopener noreferrer">Loja Demo</a>
         <a href="#planos">Planos</a>
         <a href="#faq">Dúvidas</a>
+        <button type="button" id="btnOpenLegalModal" class="btn-link-muted" style="margin-top:0;font-size:inherit;text-decoration:none;">Termos de Uso e Privacidade (LGPD)</button>
       </div>
-      <div id="lpFooterYear">© 2026 PetDelivery SaaS — Plataforma Multi-Lojas para Casas de Ração e Pet Shops.</div>
+      <div id="lpFooterYear">© 2027 PAR Pets — Plataforma Multi-Lojas para Casas de Ração e Pet Shops.</div>
     </div>
   </footer>
+
+  <!-- MODAL TERMOS DE USO & PRIVACIDADE (LGPD) -->
+  <div id="lpLegalModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="lpLegalModalTitle">
+    <div class="modal-card checkout-modal-card" style="max-width:640px;">
+      <button id="closeLpLegalModal" type="button" class="modal-close-btn" aria-label="Fechar termos">✕</button>
+      <div class="checkout-header">
+        <span class="hero-pill">TRANSPARÊNCIA &amp; LGPD</span>
+        <h2 id="lpLegalModalTitle">Termos de Uso e Política de Privacidade</h2>
+      </div>
+      <div class="lp-legal-body">
+        <h3>1. Modelo da Plataforma</h3>
+        <p>A <strong>PAR Pets</strong> fornece tecnologia SaaS de vitrine digital, gestão de pedidos e entrega local para Casas de Ração e Pet Shops independentes. Cada lojista é o responsável integral pelos produtos, preços, estoque, emissão fiscal, atendimento e entrega da própria loja.</p>
+        <h3>2. Cobrança e Teste Grátis</h3>
+        <p>Não há comissão sobre as vendas da loja. Novos cadastros podem receber período de teste grátis conforme configurado na oferta vigente. Após o término do período ou vencimento do ciclo contratado (mensal de 30 dias ou anual de 365 dias), a vitrine pública é pausada até a renovação, sem exclusão automática dos dados cadastrados.</p>
+        <h3>3. Pagamentos</h3>
+        <p>As assinaturas da plataforma são processadas em ambiente seguro do Mercado Pago. Nos planos Pro e Enterprise, cada lojista conecta suas próprias credenciais do Mercado Pago para receber pagamentos diretamente em sua conta.</p>
+        <h3>4. Proteção de Dados (LGPD — Lei nº 13.709/2018)</h3>
+        <p>Coletamos apenas os dados necessários para autenticação do lojista, processamento de pedidos e contato de entrega/retirada (nome, WhatsApp, endereço quando entrega e e-mail quando aplicável). Não vendemos dados a terceiros. Cada loja opera com isolamento lógico de banco de dados (Row Level Security). Solicitações de exclusão ou atualização podem ser feitas pelo canal oficial de suporte da plataforma.</p>
+      </div>
+    </div>
+  </div>
 
   <!-- BOTÃO FLUTUANTE WHATSAPP -->
   <a

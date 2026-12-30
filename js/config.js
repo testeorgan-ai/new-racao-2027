@@ -13,7 +13,7 @@
 
 const PLATFORM_CONFIG = {
   // Identidade padrão exibida quando nenhuma loja está carregada ou no Painel Admin
-  platformName: "PetDelivery SaaS",
+  platformName: "PAR Pets",
   platformTagline: "Plataforma Multi-Lojas para Casas de Ração e Pet Shops",
   iconePadrao: "🐾",
   nicho: "casa_racao",

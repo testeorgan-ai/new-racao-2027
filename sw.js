@@ -1,7 +1,7 @@
 // ============================================================================
 // SERVICE WORKER PWA — CACHE + WEB PUSH NATIVO PARA LEMBRETE DE RECOMPRA
 // ============================================================================
-const CACHE_NAME = "petdelivery-saas-v10";
+const CACHE_NAME = "par-pets-v11";
 const STATIC_ASSETS = [
   "/",
   "/index.html",
@@ -50,9 +50,24 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (req.mode === "navigate") {
+  const isCodeAsset =
+    url.pathname === "/" ||
+    url.pathname.startsWith("/js/") ||
+    url.pathname.startsWith("/css/") ||
+    url.pathname === "/manifest.json" ||
+    url.pathname.endsWith(".html");
+
+  if (req.mode === "navigate" || isCodeAsset) {
     event.respondWith(
-      fetch(req).catch(() => caches.match("/index.html"))
+      fetch(req)
+        .then((res) => {
+          if (res && res.status === 200 && res.type === "basic") {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, clone)).catch(() => {});
+          }
+          return res;
+        })
+        .catch(() => caches.match(req).then((cached) => cached || (req.mode === "navigate" ? caches.match("/index.html") : undefined)))
     );
     return;
   }
@@ -85,7 +100,7 @@ self.addEventListener("push", (event) => {
     body: data.body || "Volte à loja e repita seu último pedido em 1 clique.",
     icon: "/assets/img/android-chrome-512x512.png",
     badge: "/assets/img/favicon-32x32.png",
-    tag: data.tag || "recompra-petdelivery",
+    tag: data.tag || "recompra-parpets",
     data: { url: data.url || "/" }
   };
 

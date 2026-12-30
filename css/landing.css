@@ -1,7 +1,14 @@
 /* ==========================================================================
-   PÁGINA DE CAPTAÇÃO COMERCIAL (/vender e /planos) — PETDELIVERY SAAS
+   PÁGINA DE CAPTAÇÃO COMERCIAL (/vender e /planos) — PAR PETS
    Consome exclusivamente os tokens declarados em css/theme.css
    ========================================================================== */
+
+.lp-brand-logo-img {
+  height: 42px;
+  width: auto;
+  display: block;
+  object-fit: contain;
+}
 
 .lp-header {
   position: sticky;
@@ -649,8 +656,25 @@
   text-decoration: none;
 }
 
-.lp-footer-links a:hover {
+.lp-footer-links a:hover,
+.lp-footer-links button:hover {
   color: var(--color-accent);
+}
+
+.lp-legal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 0.9rem;
+  color: var(--text-muted);
+  line-height: 1.6;
+}
+
+.lp-legal-body h3 {
+  font-family: var(--font-heading);
+  font-size: 0.98rem;
+  color: var(--text-main);
+  margin-top: 6px;
 }
 
 @media (max-width: 920px) {
