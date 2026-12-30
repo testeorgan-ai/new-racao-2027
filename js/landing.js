@@ -29,8 +29,8 @@
       beneficios: [
         "Produtos ilimitados",
         "Domínio próprio (sualoja.com.br)",
-        "Mercado Pago Online (Pix e Cartão no site)",
-        "Taxas de entrega por bairro e cupons"
+        "Pagamento online via Mercado Pago (cartão; Pix conforme conta do lojista)",
+        "Taxa de entrega configurável e cupons"
       ]
     },
     {

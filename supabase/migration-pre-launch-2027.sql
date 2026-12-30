@@ -1,8 +1,7 @@
 -- ============================================================================
 -- MIGRAÇÃO PRÉ-LANÇAMENTO 10/01/2027 — PAR PETS SAAS
 -- ============================================================================
--- Execute integralmente no SQL Editor do Supabase (projeto ecdumuvbusclthjsgkvy):
--- https://supabase.com/dashboard/project/ecdumuvbusclthjsgkvy/sql/new
+-- Execute integralmente no SQL Editor do seu projeto no Supabase.
 --
 -- O que este script faz (100% idempotente):
 -- 1. Alinha Plano Pro com a promessa comercial ("Produtos ilimitados" => NULL)
@@ -18,7 +17,7 @@
 update public.planos_saas
 set
   limite_produtos = null,
-  beneficios = '["Produtos ilimitados", "Domínio próprio (sualoja.com.br)", "Mercado Pago Online (Pix e Cartão no site)", "Taxas de entrega por bairro e cupons"]'::jsonb
+  beneficios = '["Produtos ilimitados", "Domínio próprio (sualoja.com.br)", "Pagamento online via Mercado Pago (cartão; Pix conforme conta do lojista)", "Taxa de entrega configurável e cupons"]'::jsonb
 where codigo = 'pro';
 
 -- 2. Trava server-side de limite de produtos por plano

@@ -363,7 +363,7 @@ values
     false,
     true,
     true,
-    '["Produtos ilimitados", "Domínio próprio (sualoja.com.br)", "Mercado Pago Online (Pix e Cartão no site)", "Taxas de entrega por bairro e cupons"]'::jsonb,
+    '["Produtos ilimitados", "Domínio próprio (sualoja.com.br)", "Pagamento online via Mercado Pago (cartão; Pix conforme conta do lojista)", "Taxa de entrega configurável e cupons"]'::jsonb,
     true,
     2
   ),

@@ -1125,7 +1125,7 @@
 
   async function restoreCancelledOrderStock(order) {
     const client = window.supabaseClient;
-    if (!client || !currentLoja || !order) return 0;
+    if (!client || !currentLoja || !order) return { restoredItems: 0, failedCount: 0 };
 
     const itens = Array.isArray(order.itens_resumo) ? order.itens_resumo : [];
     const byProd = new Map();
@@ -1139,6 +1139,7 @@
     }
 
     let restoredItems = 0;
+    let failedCount = 0;
     for (const [prodId, additions] of byProd.entries()) {
       const { data: prod, error } = await client
         .from("produtos")
@@ -1146,10 +1147,14 @@
         .eq("id", prodId)
         .eq("loja_id", currentLoja.id)
         .maybeSingle();
-      if (error || !prod) continue;
+      if (error || !prod) {
+        failedCount += 1;
+        continue;
+      }
 
       const vars = normalizeProductVariations(prod.variacoes);
       let nextEstoque = Math.max(0, Number(prod.estoque || 0));
+      let prodQtyToRestore = 0;
 
       if (vars.length > 0) {
         for (const add of additions) {
@@ -1159,23 +1164,30 @@
           } else {
             nextEstoque += add.qty;
           }
-          restoredItems += add.qty;
+          prodQtyToRestore += add.qty;
         }
         nextEstoque = vars.reduce((s, v) => s + Number(v.estoque || 0), 0);
       } else {
         const totalQty = additions.reduce((s, a) => s + a.qty, 0);
         nextEstoque += totalQty;
-        restoredItems += totalQty;
+        prodQtyToRestore += totalQty;
       }
 
-      await client
+      const { error: updateErr } = await client
         .from("produtos")
         .update({ estoque: nextEstoque, variacoes: vars })
         .eq("id", prodId)
         .eq("loja_id", currentLoja.id);
+
+      if (updateErr) {
+        failedCount += 1;
+        continue;
+      }
+
+      restoredItems += prodQtyToRestore;
     }
 
-    return restoredItems;
+    return { restoredItems, failedCount };
   }
 
   function renderProductsList() {
@@ -2034,13 +2046,21 @@
 
       if (shouldRestoreStock) {
         try {
-          const restored = await restoreCancelledOrderStock(prevOrder);
+          const { restoredItems, failedCount } = await restoreCancelledOrderStock(prevOrder);
           await loadProducts();
-          showToast(
-            "Pedido cancelado e estoque estornado!",
-            `${restored} unidade(s) devolvida(s) ao estoque da loja.`,
-            "success"
-          );
+          if (failedCount > 0) {
+            showToast(
+              "Pedido cancelado (verifique estoque)",
+              `${restoredItems} unidade(s) estornada(s), mas ${failedCount} produto(s) falharam ao atualizar. Confira o estoque manualmente.`,
+              "warning"
+            );
+          } else {
+            showToast(
+              "Pedido cancelado e estoque estornado!",
+              `${restoredItems} unidade(s) devolvida(s) ao estoque da loja.`,
+              "success"
+            );
+          }
         } catch (restoreErr) {
           showToast(
             "Pedido cancelado (verifique estoque)",
