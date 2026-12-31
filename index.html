@@ -5,11 +5,25 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Casa de Ração &amp; Pet Shop | Delivery Local</title>
   <meta name="theme-color" content="#16a34a" id="metaThemeColor" />
-  <link rel="manifest" href="manifest.json" />
+  <link id="appManifestLink" rel="manifest" href="manifest.json" />
+  <script>
+    (function () {
+      try {
+        var slug = new URLSearchParams(window.location.search).get("loja");
+        if (slug) {
+          slug = String(slug).trim().toLowerCase().replace(/[^a-z0-9-]/g, "");
+          if (slug) {
+            var m = document.getElementById("appManifestLink");
+            if (m) m.setAttribute("href", "/api/manifest?loja=" + encodeURIComponent(slug));
+          }
+        }
+      } catch (_) {}
+    })();
+  </script>
   <link rel="icon" type="image/x-icon" href="assets/img/favicon.ico" />
   <link rel="icon" type="image/png" sizes="32x32" href="assets/img/favicon-32x32.png" />
   <link rel="icon" type="image/png" sizes="16x16" href="assets/img/favicon-16x16.png" />
-  <link rel="apple-touch-icon" sizes="180x180" href="assets/img/apple-touch-icon.png" />
+  <link id="appleTouchIconLink" rel="apple-touch-icon" sizes="180x180" href="assets/img/apple-touch-icon.png" />
 
   <!-- Open Graph / WhatsApp -->
   <meta property="og:type" content="website" />

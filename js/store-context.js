@@ -248,6 +248,25 @@
     };
   }
 
+  function updateDynamicPwaLinks(loja) {
+    if (!loja || typeof document === "undefined") return;
+    const manifestEl =
+      document.getElementById("appManifestLink") ||
+      document.querySelector('link[rel="manifest"]');
+    if (manifestEl && loja.slug) {
+      manifestEl.setAttribute("href", `/api/manifest?loja=${encodeURIComponent(loja.slug)}`);
+    }
+
+    const appleEl =
+      document.getElementById("appleTouchIconLink") ||
+      document.querySelector('link[rel="apple-touch-icon"]');
+    if (appleEl) {
+      const logo = String(loja.logo_url || "").trim();
+      const hasValidLogo = /^https?:\/\//i.test(logo);
+      appleEl.setAttribute("href", hasValidLogo ? logo : "/assets/img/apple-touch-icon.png");
+    }
+  }
+
   function activateStoreRow(row, { viaCustomDomain = false } = {}) {
     activeStore = normalizePublicLojaRow(row);
     resolvedViaCustomDomain = Boolean(viaCustomDomain);
@@ -261,6 +280,7 @@
     if (!resolvedViaCustomDomain) {
       syncUrlWithSlug(activeStore.slug);
     }
+    updateDynamicPwaLinks(activeStore);
     applyStoreTheme(activeStore);
 
     return { ok: true, loja: activeStore, viaCustomDomain: resolvedViaCustomDomain };
