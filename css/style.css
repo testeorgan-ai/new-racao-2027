@@ -2579,14 +2579,7 @@ body {
    VITRINE V2 — TOPO CONCRETO, SELOS, CATEGORIAS VISUAIS E CARROSSÉIS
    ========================================================================== */
 .store-hero-v2 {
-  padding: 34px 0 30px;
-}
-
-.store-hero-top-row {
-  display: grid;
-  grid-template-columns: 1.25fr 0.95fr;
-  gap: 28px;
-  align-items: center;
+  padding: 24px 0 22px;
 }
 
 .store-hero-badges-row {
@@ -2905,14 +2898,77 @@ body {
   color: var(--text-muted);
 }
 
-@media (max-width: 860px) {
-  .store-hero-top-row {
-    grid-template-columns: 1fr;
-    gap: 18px;
-  }
-}
-
 @media (max-width: 768px) {
+  .header-inner {
+    padding-top: 8px;
+    padding-bottom: 8px;
+    gap: 8px;
+  }
+
+  .search-box input {
+    padding: 8px 14px 8px 36px;
+    font-size: 0.84rem;
+  }
+
+  .category-list {
+    padding: 6px 0;
+  }
+
+  .store-hero-v2 {
+    padding: 12px 0 12px;
+  }
+
+  .store-hero-badges-row {
+    margin-bottom: 6px;
+  }
+
+  .store-hero-identity h1 {
+    font-size: 1.42rem;
+    margin-bottom: 4px;
+  }
+
+  .store-hero-identity p {
+    font-size: 0.84rem;
+    line-height: 1.38;
+  }
+
+  .store-concrete-strip {
+    margin-top: 10px;
+    gap: 6px;
+  }
+
+  .concrete-info-chip {
+    font-size: 0.74rem;
+    padding: 5px 9px;
+  }
+
+  .store-trust-seals {
+    margin-top: 7px;
+    gap: 5px;
+  }
+
+  .trust-seal-pill {
+    font-size: 0.71rem;
+    padding: 3px 9px;
+  }
+
+  .visual-categories-wrap {
+    margin-top: 10px;
+  }
+
+  .visual-cat-card {
+    padding: 5px 10px;
+    font-size: 0.75rem;
+  }
+
+  .carousels-section {
+    padding: 14px 0 8px;
+  }
+
+  .carousel-head {
+    margin-bottom: 10px;
+  }
+
   .carousel-arrow-btn {
     display: none;
   }

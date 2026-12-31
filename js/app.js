@@ -62,10 +62,6 @@
       "storeNotFoundView",
       "storeSlugFinderForm",
       "storeSlugFinderInput",
-      "topTrustBar",
-      "trustBarText1",
-      "trustBarText2",
-      "trustBarText3",
       "storeClosedBanner",
       "storeClosedBannerText",
       "brandLogoLink",
@@ -82,9 +78,6 @@
       "storeHoursStatusBadge",
       "heroTitle",
       "heroSubtitle",
-      "heroDeliveryRule",
-      "heroMinOrderRule",
-      "heroPaymentRule",
       "storeConcreteInfoStrip",
       "storeTrustSeals",
       "visualCategoriesWrap",
@@ -324,32 +317,6 @@
       dom.brandLogoLink.href = StoreContext.appendLojaParam("index.html");
     }
 
-    // Barra de confiança superior
-    if (dom.trustBarText1) {
-      dom.trustBarText1.textContent =
-        loja.taxa_entrega_fixa > 0
-          ? `Entrega Motoboy (${formatBRL(loja.taxa_entrega_fixa)} • ${loja.tempo_estimado_entrega})`
-          : `Entrega Rápida (${loja.tempo_estimado_entrega})`;
-    }
-    if (dom.trustBarText2) {
-      dom.trustBarText2.textContent = loja.frete_gratis_acima_de
-        ? `Frete Grátis acima de ${formatBRL(loja.frete_gratis_acima_de)}`
-        : loja.aceita_retirada
-          ? "Retire Grátis na Loja"
-          : "Entrega Direto no Seu Endereço";
-    }
-    if (dom.trustBarText3) {
-      if (loja.aceita_pagamento_online && loja.aceita_pagamento_na_entrega) {
-        dom.trustBarText3.textContent = "Pix, Cartão Online ou na Entrega";
-      } else if (loja.aceita_pagamento_online) {
-        dom.trustBarText3.textContent = "Pix e Cartão Online";
-      } else if (loja.aceita_pagamento_na_entrega) {
-        dom.trustBarText3.textContent = "Cartão ou Dinheiro na Entrega";
-      } else {
-        dom.trustBarText3.textContent = "Pagamento a Combinar";
-      }
-    }
-
     // Hero
     if (dom.heroPill) {
       dom.heroPill.textContent = loja.cidade
@@ -372,27 +339,6 @@
     if (dom.heroSubtitle) {
       dom.heroSubtitle.textContent =
         loja.slogan || "Rações, petiscos, areias higiênicas e cuidados para o seu pet com entrega local.";
-    }
-    if (dom.heroDeliveryRule) {
-      const freteGratisTxt = loja.frete_gratis_acima_de
-        ? ` (grátis acima de ${formatBRL(loja.frete_gratis_acima_de)})`
-        : "";
-      dom.heroDeliveryRule.innerHTML =
-        `<strong>Entrega Motoboy:</strong> ${
-          loja.taxa_entrega_fixa > 0 ? formatBRL(loja.taxa_entrega_fixa) : "Grátis"
-        }${escapeHTML(freteGratisTxt)} • ${escapeHTML(loja.tempo_estimado_entrega)}.`;
-    }
-    if (dom.heroMinOrderRule) {
-      dom.heroMinOrderRule.innerHTML =
-        loja.pedido_minimo > 0
-          ? `<strong>Pedido mínimo:</strong> ${formatBRL(loja.pedido_minimo)}.`
-          : `<strong>Pedido mínimo:</strong> sem pedido mínimo.`;
-    }
-    if (dom.heroPaymentRule) {
-      const pText = [];
-      if (loja.aceita_pagamento_online) pText.push("Pix / Cartão Online");
-      if (loja.aceita_pagamento_na_entrega) pText.push("Cartão na maquininha ou Dinheiro na entrega");
-      dom.heroPaymentRule.innerHTML = `<strong>Pagamento:</strong> ${escapeHTML(pText.join(" ou ") || "A combinar")}.`;
     }
 
     renderStoreConcreteInfoAndSeals();
@@ -738,6 +684,11 @@
       .join("");
   }
 
+  function isDogProduct(p) {
+    const hay = normalizeTextCompare(`${p?.categoria || ""} ${p?.nome || ""} ${p?.atributos?.especie || ""}`);
+    return /\b(caes|cao|cachorro|cachorros)\b/.test(hay);
+  }
+
   function buildStoreCarouselSections() {
     if (!allProducts.length) return [];
     const sections = [];
@@ -759,12 +710,9 @@
 
     const dogCat = storeCategories.find((c) => {
       const n = normalizeTextCompare(c);
-      return n.includes("cao") || n.includes("caes") || n.includes("cachorro");
+      return /\b(caes|cao|cachorro|cachorros)\b/.test(n);
     });
-    const dogItems = allProducts.filter((p) => {
-      const hay = normalizeTextCompare(`${p.categoria} ${p.nome} ${p.atributos?.especie || ""}`);
-      return hay.includes("caes") || hay.includes("cao") || hay.includes("cachorro");
-    });
+    const dogItems = allProducts.filter(isDogProduct);
     if (dogItems.length > 0) {
       sections.push({
         id: "cachorro",
@@ -926,8 +874,7 @@
       } else if (activeSpecialFilter === "granel") {
         if (!hasGranelVariation(p)) return false;
       } else if (activeSpecialFilter === "cachorro") {
-        const hay = normalizeTextCompare(`${p.categoria} ${p.nome} ${p.atributos?.especie || ""}`);
-        if (!(hay.includes("caes") || hay.includes("cao") || hay.includes("cachorro"))) return false;
+        if (!isDogProduct(p)) return false;
       } else if (activeSpecialFilter === "gato") {
         const hay = normalizeTextCompare(`${p.categoria} ${p.nome} ${p.atributos?.especie || ""}`);
         if (!(hay.includes("gato") || hay.includes("areia"))) return false;
@@ -1396,27 +1343,6 @@
     } catch (_) {}
 
     populateNeighborhoodSelect();
-
-    if (isStoreUsingNeighborhoods()) {
-      const minTaxa = Math.min(...storeNeighborhoods.map((b) => Math.max(0, Number(b.taxa || 0))));
-      if (Number.isFinite(minTaxa)) {
-        if (dom.trustBarText1) {
-          dom.trustBarText1.textContent =
-            minTaxa > 0
-              ? `Entrega por bairro (a partir de ${formatBRL(minTaxa)})`
-              : "Entrega grátis em bairros selecionados";
-        }
-        if (dom.heroDeliveryRule) {
-          const freteGratisTxt = currentLoja.frete_gratis_acima_de
-            ? ` (grátis acima de ${formatBRL(currentLoja.frete_gratis_acima_de)})`
-            : "";
-          dom.heroDeliveryRule.innerHTML = `<strong>Entrega Motoboy:</strong> por bairro a partir de ${
-            minTaxa > 0 ? formatBRL(minTaxa) : "Grátis"
-          }${escapeHTML(freteGratisTxt)} • ${escapeHTML(currentLoja.tempo_estimado_entrega)}.`;
-        }
-      }
-    }
-
     renderStoreConcreteInfoAndSeals();
     syncCheckoutModeFields();
     refreshCheckoutSummaryUI();
