@@ -298,7 +298,7 @@
           availableStores: [],
           message:
             String(saasCfg.mensagem_manutencao || "").trim() ||
-            "Plataforma em manutenção programada. Voltamos em instantes!"
+            "Estamos em manutenção programada. Voltamos em instantes!"
         };
       }
     } catch (_) {}
