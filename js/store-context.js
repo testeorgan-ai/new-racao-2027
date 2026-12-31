@@ -164,8 +164,46 @@
     if (metaTheme) metaTheme.setAttribute("content", corPrimaria);
 
     const storeName = String(loja.nome || "Casa de Ração").trim();
-    const slogan = String(loja.slogan || defaults.slogan || "").trim();
-    document.title = slogan ? `${storeName} | ${slogan}` : storeName;
+    const cityName = String(loja.cidade || "").trim();
+    const defaultsSlogan = String(loja.slogan || defaults.slogan || "").trim();
+    const pageTitle = cityName
+      ? `${storeName} — Casa de Ração em ${cityName}`
+      : `${storeName} — Casa de Ração`;
+    const metaDesc = `${storeName}${cityName ? ` em ${cityName}` : ""}: ${defaultsSlogan || "Rações, petiscos e cuidados para seu pet com entrega local."}`;
+
+    document.title = pageTitle;
+
+    const setMeta = (selector, value) => {
+      const el = document.querySelector(selector);
+      if (el && value) el.setAttribute("content", value);
+    };
+    setMeta('meta[property="og:site_name"]', storeName);
+    setMeta('meta[property="og:title"]', pageTitle);
+    setMeta('meta[property="og:description"]', metaDesc);
+    setMeta('meta[name="description"]', metaDesc);
+
+    const utilsRef = window.StoreUtils;
+    if (utilsRef && utilsRef.isSafeImageUrl(loja.logo_url)) {
+      setMeta('meta[property="og:image"]', loja.logo_url);
+      setMeta('meta[name="twitter:image"]', loja.logo_url);
+    }
+
+    const jsonLdEl = document.getElementById("storeJsonLd");
+    if (jsonLdEl) {
+      const schemaObj = {
+        "@context": "https://schema.org",
+        "@type": "PetStore",
+        name: storeName,
+        description: metaDesc,
+        address: {
+          "@type": "PostalAddress",
+          ...(loja.endereco_texto ? { streetAddress: loja.endereco_texto } : {}),
+          ...(cityName ? { addressLocality: cityName } : {}),
+          addressCountry: "BR"
+        }
+      };
+      jsonLdEl.textContent = JSON.stringify(schemaObj);
+    }
   }
 
   function normalizePublicLojaRow(row) {
@@ -181,6 +219,7 @@
       instagram: String(row.instagram || "").trim(),
       endereco_texto: String(row.endereco_texto || "").trim(),
       cidade: String(row.cidade || "").trim(),
+      horario_funcionamento: String(row.horario_funcionamento || "").trim(),
       logo_url: String(row.logo_url || "").trim(),
       cor_primaria: String(row.cor_primaria || defaults.corPrimaria || "#16a34a").trim(),
       cor_secundaria: String(row.cor_secundaria || defaults.corSecundaria || "#f59e0b").trim(),
@@ -336,7 +375,7 @@
         reason: "missing_slug",
         slug: "",
         availableStores: [],
-        message: "Nenhuma loja ativa cadastrada ainda. Acesse o Painel Administrativo para criar sua primeira loja."
+        message: "Nenhuma loja disponível no momento. Verifique o endereço informado."
       };
     }
 
@@ -406,11 +445,11 @@
     if (titleEl) {
       titleEl.textContent =
         reason === "maintenance"
-          ? "Plataforma em manutenção"
+          ? "Sistema em manutenção"
           : reason === "missing_slug"
             ? "Selecione uma Casa de Ração"
             : reason === "missing_config"
-              ? "Plataforma aguardando configuração"
+              ? "Loja aguardando configuração"
               : "Loja não encontrada ou inativa";
     }
 

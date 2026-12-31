@@ -31,6 +31,7 @@
   let storeCategories = [];
   let filteredProducts = [];
   let activeCategory = "Todos";
+  let activeSpecialFilter = "";
   let searchQuery = "";
   let sortMode = "featured";
 
@@ -78,11 +79,18 @@
       "cartBadge",
       "categoryNav",
       "heroPill",
+      "storeHoursStatusBadge",
       "heroTitle",
       "heroSubtitle",
       "heroDeliveryRule",
       "heroMinOrderRule",
       "heroPaymentRule",
+      "storeConcreteInfoStrip",
+      "storeTrustSeals",
+      "visualCategoriesWrap",
+      "visualCategoriesRow",
+      "storeCarouselsSection",
+      "storeCarouselsContainer",
       "repeatOrderBar",
       "repeatOrderSummary",
       "btnRepeatOrderTop",
@@ -99,12 +107,12 @@
       "footerTagline",
       "footerAboutText",
       "footerAddressText",
+      "footerHoursText",
       "footerWhatsappRow",
       "footerWhatsappLink",
       "footerInstagramRow",
       "footerInstagramLink",
       "footerPaymentText",
-      "footerAdminLink",
       "footerCopyright",
       "productModal",
       "closeProductModal",
@@ -345,8 +353,18 @@
     // Hero
     if (dom.heroPill) {
       dom.heroPill.textContent = loja.cidade
-        ? `DELIVERY LOCAL • ${loja.cidade.toUpperCase()}`
-        : "DELIVERY LOCAL • CASA DE RAÇÃO";
+        ? `DELIVERY EM ${loja.cidade.toUpperCase()}`
+        : "DELIVERY LOCAL";
+    }
+    if (dom.storeHoursStatusBadge) {
+      const horario = String(loja.horario_funcionamento || "").trim();
+      if (horario) {
+        dom.storeHoursStatusBadge.textContent = `${loja.aberto ? "● Aberta agora" : "● Fechada"} • ${horario}`;
+        dom.storeHoursStatusBadge.classList.remove("hidden", "is-open", "is-closed");
+        dom.storeHoursStatusBadge.classList.add(loja.aberto ? "is-open" : "is-closed");
+      } else {
+        dom.storeHoursStatusBadge.classList.add("hidden");
+      }
     }
     if (dom.heroTitle) {
       dom.heroTitle.textContent = loja.nome;
@@ -368,7 +386,7 @@
       dom.heroMinOrderRule.innerHTML =
         loja.pedido_minimo > 0
           ? `<strong>Pedido mínimo:</strong> ${formatBRL(loja.pedido_minimo)}.`
-          : `<strong>Pedido mínimo:</strong> sem valor mínimo para entrega.`;
+          : `<strong>Pedido mínimo:</strong> sem pedido mínimo.`;
     }
     if (dom.heroPaymentRule) {
       const pText = [];
@@ -376,6 +394,8 @@
       if (loja.aceita_pagamento_na_entrega) pText.push("Cartão na maquininha ou Dinheiro na entrega");
       dom.heroPaymentRule.innerHTML = `<strong>Pagamento:</strong> ${escapeHTML(pText.join(" ou ") || "A combinar")}.`;
     }
+
+    renderStoreConcreteInfoAndSeals();
 
     // Banner loja fechada
     if (dom.storeClosedBanner && dom.storeClosedBannerText) {
@@ -442,6 +462,15 @@
       const addrParts = [loja.endereco_texto, loja.cidade].filter(Boolean);
       dom.footerAddressText.textContent = addrParts.length ? `Endereço: ${addrParts.join(" — ")}` : "";
     }
+    if (dom.footerHoursText) {
+      const horario = String(loja.horario_funcionamento || "").trim();
+      if (horario) {
+        dom.footerHoursText.textContent = `Horário: ${horario}`;
+        dom.footerHoursText.classList.remove("hidden");
+      } else {
+        dom.footerHoursText.classList.add("hidden");
+      }
+    }
     if (dom.footerPaymentText) {
       if (loja.aceita_pagamento_online && loja.aceita_pagamento_na_entrega) {
         dom.footerPaymentText.textContent =
@@ -464,9 +493,6 @@
       dom.pickupAddressText.textContent = loja.endereco_texto
         ? `Retire em: ${loja.endereco_texto}${loja.cidade ? ` (${loja.cidade})` : ""}`
         : "Você poderá retirar diretamente no balcão após a confirmação.";
-    }
-    if (dom.footerAdminLink) {
-      dom.footerAdminLink.href = "admin.html";
     }
 
     const waUrl = buildStoreWhatsAppUrl();
@@ -557,12 +583,319 @@
       storeCategories = [...new Set([...dbCats, ...productCats])];
 
       renderCategoryNav();
+      renderVisualCategories();
+      renderStoreCarousels();
       applyFiltersAndRender();
       refreshCartFromProducts();
       renderRepeatOrderShortcut();
     } catch (err) {
       showToast("Erro ao carregar catálogo", err.message || "Tente atualizar a página.", "error");
       if (dom.resultsCount) dom.resultsCount.textContent = "Não foi possível carregar os produtos.";
+    }
+  }
+
+  function renderStoreConcreteInfoAndSeals() {
+    if (!currentLoja) return;
+    const loja = currentLoja;
+
+    if (dom.storeConcreteInfoStrip) {
+      const chips = [];
+      if (isStoreUsingNeighborhoods()) {
+        const minTaxa = Math.min(...storeNeighborhoods.map((b) => Math.max(0, Number(b.taxa || 0))));
+        chips.push(
+          minTaxa > 0
+            ? `🛵 Entrega por bairro a partir de ${formatBRL(minTaxa)}`
+            : "🛵 Entrega grátis em bairros atendidos"
+        );
+      } else {
+        chips.push(
+          loja.taxa_entrega_fixa > 0
+            ? `🛵 Taxa de entrega: ${formatBRL(loja.taxa_entrega_fixa)} (${loja.tempo_estimado_entrega})`
+            : `🛵 Entrega Grátis (${loja.tempo_estimado_entrega})`
+        );
+      }
+
+      chips.push(
+        loja.pedido_minimo > 0
+          ? `📦 Pedido mínimo: ${formatBRL(loja.pedido_minimo)}`
+          : "📦 Sem pedido mínimo"
+      );
+
+      if (loja.aceita_retirada) {
+        chips.push("🏪 Retirada Grátis na Loja");
+      }
+      if (loja.frete_gratis_acima_de) {
+        chips.push(`🎁 Frete grátis acima de ${formatBRL(loja.frete_gratis_acima_de)}`);
+      }
+
+      dom.storeConcreteInfoStrip.innerHTML = chips
+        .map((txt) => `<span class="concrete-info-chip">${escapeHTML(txt)}</span>`)
+        .join("");
+    }
+
+    if (dom.storeTrustSeals) {
+      const seals = [
+        loja.cidade
+          ? `🛵 Entrega rápida em ${loja.cidade} via motoboy`
+          : "🛵 Entrega no bairro por motoboy"
+      ];
+
+      if (loja.aceita_pagamento_online && loja.aceita_pagamento_na_entrega) {
+        seals.push("💳 Pix, Cartão Online ou na Entrega");
+      } else if (loja.aceita_pagamento_online) {
+        seals.push("💳 Pix e Cartão Online");
+      } else if (loja.aceita_pagamento_na_entrega) {
+        seals.push("💳 Cartão e Dinheiro na entrega");
+      }
+
+      if (loja.endereco_texto || loja.cidade) {
+        const addr = [loja.endereco_texto, loja.cidade].filter(Boolean).join(" — ");
+        seals.push(`📍 Loja física: ${addr}`);
+      }
+
+      dom.storeTrustSeals.innerHTML = seals
+        .map((txt) => `<span class="trust-seal-pill">${escapeHTML(txt)}</span>`)
+        .join("");
+    }
+  }
+
+  function getCategoryVisualMeta(catName) {
+    const norm = normalizeTextCompare(catName);
+    if (norm.includes("cao") || norm.includes("caes") || norm.includes("cachorro")) {
+      return { icon: "🐶", shortLabel: "Cachorro" };
+    }
+    if (norm.includes("gato")) {
+      return { icon: "🐱", shortLabel: "Gato" };
+    }
+    if (norm.includes("granel")) {
+      return { icon: "⚖️", shortLabel: "Ração a granel" };
+    }
+    if (norm.includes("petisco") || norm.includes("sache")) {
+      return { icon: "🦴", shortLabel: "Petiscos" };
+    }
+    if (norm.includes("higiene") || norm.includes("banho") || norm.includes("areia")) {
+      return { icon: "🧼", shortLabel: "Higiene" };
+    }
+    if (norm.includes("acessorio") || norm.includes("brinquedo")) {
+      return { icon: "🎾", shortLabel: "Acessórios" };
+    }
+    if (norm.includes("farmacia") || norm.includes("medicamento")) {
+      return { icon: "💊", shortLabel: "Farmácia" };
+    }
+    if (norm.includes("ave") || norm.includes("roedor")) {
+      return { icon: "🐦", shortLabel: "Aves & Roedores" };
+    }
+    return { icon: "🐾", shortLabel: catName };
+  }
+
+  function hasGranelVariation(product) {
+    return getProductVariants(product).some((v) =>
+      normalizeTextCompare(v.label).includes("granel")
+    );
+  }
+
+  function renderVisualCategories() {
+    if (!dom.visualCategoriesWrap || !dom.visualCategoriesRow) return;
+    const cats = storeCategories.length ? storeCategories : [];
+    const cards = cats.map((cat) => {
+      const meta = getCategoryVisualMeta(cat);
+      return {
+        icon: meta.icon,
+        label: meta.shortLabel,
+        category: cat,
+        special: ""
+      };
+    });
+
+    if (allProducts.some(hasGranelVariation) && !cards.some((c) => normalizeTextCompare(c.label).includes("granel"))) {
+      cards.splice(Math.min(2, cards.length), 0, {
+        icon: "⚖️",
+        label: "Ração a granel",
+        category: "Todos",
+        special: "granel"
+      });
+    }
+
+    if (cards.length === 0) {
+      dom.visualCategoriesWrap.classList.add("hidden");
+      return;
+    }
+
+    dom.visualCategoriesWrap.classList.remove("hidden");
+    dom.visualCategoriesRow.innerHTML = cards
+      .map(
+        (c) => `
+        <button
+          type="button"
+          class="visual-cat-card"
+          data-visual-cat="${escapeHTML(c.category)}"
+          data-visual-special="${escapeHTML(c.special)}"
+        >
+          <span class="visual-cat-icon">${escapeHTML(c.icon)}</span>
+          <span class="visual-cat-name">${escapeHTML(c.label)}</span>
+        </button>`
+      )
+      .join("");
+  }
+
+  function buildStoreCarouselSections() {
+    if (!allProducts.length) return [];
+    const sections = [];
+
+    const offers = allProducts.filter((p) => {
+      const promo = Number(p.preco_promocional);
+      const reg = Number(p.preco || 0);
+      return (Number.isFinite(promo) && promo > 0 && promo < reg) || Boolean(p.destaque);
+    });
+    if (offers.length > 0) {
+      sections.push({
+        id: "ofertas",
+        title: "Ofertas da semana",
+        items: offers.slice(0, 12),
+        targetCategory: "Todos",
+        targetSpecial: "ofertas"
+      });
+    }
+
+    const dogCat = storeCategories.find((c) => {
+      const n = normalizeTextCompare(c);
+      return n.includes("cao") || n.includes("caes") || n.includes("cachorro");
+    });
+    const dogItems = allProducts.filter((p) => {
+      const hay = normalizeTextCompare(`${p.categoria} ${p.nome} ${p.atributos?.especie || ""}`);
+      return hay.includes("caes") || hay.includes("cao") || hay.includes("cachorro");
+    });
+    if (dogItems.length > 0) {
+      sections.push({
+        id: "cachorro",
+        title: "Pra cachorro",
+        items: dogItems.slice(0, 12),
+        targetCategory: dogCat || "Todos",
+        targetSpecial: dogCat ? "" : "cachorro"
+      });
+    }
+
+    const catCat = storeCategories.find((c) => normalizeTextCompare(c).includes("gato"));
+    const catItems = allProducts.filter((p) => {
+      const hay = normalizeTextCompare(`${p.categoria} ${p.nome} ${p.atributos?.especie || ""}`);
+      return hay.includes("gato") || hay.includes("areia");
+    });
+    if (catItems.length > 0) {
+      sections.push({
+        id: "gato",
+        title: "Pra gato",
+        items: catItems.slice(0, 12),
+        targetCategory: catCat || "Todos",
+        targetSpecial: catCat ? "" : "gato"
+      });
+    }
+
+    const granelItems = allProducts.filter(hasGranelVariation);
+    if (granelItems.length > 0) {
+      sections.push({
+        id: "granel",
+        title: "Ração a granel",
+        items: granelItems.slice(0, 12),
+        targetCategory: "Todos",
+        targetSpecial: "granel"
+      });
+    } else {
+      const careCat = storeCategories.find((c) => {
+        const n = normalizeTextCompare(c);
+        return n.includes("higiene") || n.includes("petisco") || n.includes("acessorio");
+      });
+      const careItems = allProducts.filter((p) => {
+        const n = normalizeTextCompare(p.categoria);
+        return n.includes("higiene") || n.includes("petisco") || n.includes("acessorio");
+      });
+      if (careItems.length > 0) {
+        sections.push({
+          id: "cuidados",
+          title: "Petiscos, Higiene & Acessórios",
+          items: careItems.slice(0, 12),
+          targetCategory: careCat || "Todos",
+          targetSpecial: ""
+        });
+      }
+    }
+
+    return sections;
+  }
+
+  function updateCarouselProgressBar(track) {
+    if (!track) return;
+    const section = track.closest(".carousel-block");
+    const fill = section?.querySelector(".carousel-progress-fill");
+    if (!fill) return;
+    const maxScroll = Math.max(1, track.scrollWidth - track.clientWidth);
+    if (track.scrollWidth <= track.clientWidth + 2) {
+      fill.style.width = "100%";
+      return;
+    }
+    const visibleRatio = Math.min(1, track.clientWidth / track.scrollWidth);
+    const pct = visibleRatio * 100 + (track.scrollLeft / maxScroll) * ((1 - visibleRatio) * 100);
+    fill.style.width = `${Math.min(100, Math.max(18, pct)).toFixed(1)}%`;
+  }
+
+  function renderStoreCarousels() {
+    if (!dom.storeCarouselsSection || !dom.storeCarouselsContainer) return;
+    const sections = buildStoreCarouselSections();
+    if (sections.length === 0) {
+      dom.storeCarouselsSection.classList.add("hidden");
+      dom.storeCarouselsContainer.innerHTML = "";
+      return;
+    }
+
+    dom.storeCarouselsContainer.innerHTML = sections
+      .map(
+        (sec) => `
+        <div class="carousel-block" data-carousel-id="${escapeHTML(sec.id)}">
+          <div class="carousel-head">
+            <h2>${escapeHTML(sec.title)}</h2>
+            <button
+              type="button"
+              class="carousel-see-all-btn"
+              data-carousel-see-all="${escapeHTML(sec.targetCategory)}"
+              data-carousel-special="${escapeHTML(sec.targetSpecial)}"
+            >
+              Ver todos →
+            </button>
+          </div>
+
+          <div class="carousel-track-wrap">
+            <button type="button" class="carousel-arrow-btn is-prev" data-carousel-arrow="-1" aria-label="Anterior">‹</button>
+            <div class="carousel-track">
+              ${sec.items.map((p) => buildProductCardHTML(p, { compact: true })).join("")}
+            </div>
+            <button type="button" class="carousel-arrow-btn is-next" data-carousel-arrow="1" aria-label="Próximo">›</button>
+          </div>
+
+          <div class="carousel-progress-track" aria-hidden="true">
+            <div class="carousel-progress-fill"></div>
+          </div>
+        </div>`
+      )
+      .join("");
+
+    dom.storeCarouselsContainer.querySelectorAll(".carousel-track").forEach((track) => {
+      updateCarouselProgressBar(track);
+      track.addEventListener("scroll", () => updateCarouselProgressBar(track), { passive: true });
+    });
+
+    updateCarouselsVisibility();
+  }
+
+  function updateCarouselsVisibility() {
+    if (!dom.storeCarouselsSection) return;
+    const hasSearch = searchQuery.trim().length > 0;
+    const hasFilter = activeCategory !== "Todos" || Boolean(activeSpecialFilter);
+    const hasContent = Boolean(dom.storeCarouselsContainer?.children.length);
+    const hide = !hasContent || hasSearch || hasFilter;
+    dom.storeCarouselsSection.classList.toggle("hidden", hide);
+    if (!hide) {
+      requestAnimationFrame(() => {
+        dom.storeCarouselsContainer?.querySelectorAll(".carousel-track").forEach(updateCarouselProgressBar);
+      });
     }
   }
 
@@ -585,6 +918,21 @@
     filteredProducts = allProducts.filter((p) => {
       const catMatch = activeCategory === "Todos" || String(p.categoria || "").trim() === activeCategory;
       if (!catMatch) return false;
+
+      if (activeSpecialFilter === "ofertas") {
+        const promo = Number(p.preco_promocional);
+        const reg = Number(p.preco || 0);
+        if (!((Number.isFinite(promo) && promo > 0 && promo < reg) || Boolean(p.destaque))) return false;
+      } else if (activeSpecialFilter === "granel") {
+        if (!hasGranelVariation(p)) return false;
+      } else if (activeSpecialFilter === "cachorro") {
+        const hay = normalizeTextCompare(`${p.categoria} ${p.nome} ${p.atributos?.especie || ""}`);
+        if (!(hay.includes("caes") || hay.includes("cao") || hay.includes("cachorro"))) return false;
+      } else if (activeSpecialFilter === "gato") {
+        const hay = normalizeTextCompare(`${p.categoria} ${p.nome} ${p.atributos?.especie || ""}`);
+        if (!(hay.includes("gato") || hay.includes("areia"))) return false;
+      }
+
       if (!query) return true;
 
       const attrs = normalizePetAttributes(p.atributos);
@@ -610,15 +958,104 @@
       filteredProducts.sort((a, b) => getDisplayPriceAndStock(b).price - getDisplayPriceAndStock(a).price);
     }
 
+    updateCarouselsVisibility();
     renderProductsGrid();
+  }
+
+  function buildProductCardHTML(product, { compact = false } = {}) {
+    const info = getDisplayPriceAndStock(product);
+    const variants = getProductVariants(product);
+    const attrs = normalizePetAttributes(product.atributos);
+    const isOut = info.totalStock <= 0;
+    const safeImg = isSafeImageUrl(product.imagem_url) ? product.imagem_url : "";
+    const regPrice = Number(product.preco || 0);
+    const promoPrice = Number(product.preco_promocional);
+    const promoActive = !info.hasVariants && Number.isFinite(promoPrice) && promoPrice > 0 && promoPrice < regPrice;
+    const discountPct = promoActive && regPrice > 0 ? Math.round(((regPrice - promoPrice) / regPrice) * 100) : 0;
+
+    const attrTags = [attrs.marca, attrs.especie, attrs.idade_pet].filter(Boolean).slice(0, compact ? 2 : 3);
+
+    const variantsHtml = variants.length
+      ? `<div class="product-variants-row">
+          ${variants
+            .map((v) => {
+              const selected = info.variant && v.label === info.variant.label;
+              return `<button type="button"
+                class="variant-chip ${selected ? "active" : ""}"
+                data-variant-btn="${escapeHTML(product.id)}"
+                data-variant-label="${escapeHTML(v.label)}"
+                data-variant-price="${v.preco}"
+                data-variant-stock="${v.estoque}"
+                ${v.estoque <= 0 ? "disabled" : ""}
+                >${escapeHTML(v.label)}</button>`;
+            })
+            .join("")}
+        </div>`
+      : "";
+
+    let badgeHtml = "";
+    if (isOut) {
+      badgeHtml = `<span class="product-tag product-tag--out">Esgotado</span>`;
+    } else if (promoActive && discountPct >= 5) {
+      badgeHtml = `<span class="product-tag product-tag--crimson">-${discountPct}% OFF</span>`;
+    } else if (product.destaque) {
+      badgeHtml = `<span class="product-tag product-tag--amber">Destaque</span>`;
+    }
+
+    return `
+      <article class="product-card ${compact ? "is-compact" : ""}" data-product-card="${escapeHTML(product.id)}">
+        <div class="product-img-wrap" data-open-product="${escapeHTML(product.id)}">
+          ${
+            safeImg
+              ? `<img src="${escapeHTML(safeImg)}" alt="${escapeHTML(product.nome)}" loading="lazy" />`
+              : `<div class="product-img-placeholder">🐾</div>`
+          }
+          ${badgeHtml}
+        </div>
+
+        <div class="product-body">
+          <div class="product-category-label">${escapeHTML(product.categoria || "Pet Shop")}</div>
+          <h3 class="product-title" data-open-product="${escapeHTML(product.id)}">${escapeHTML(product.nome)}</h3>
+
+          ${
+            attrTags.length
+              ? `<div class="pet-attrs-row">${attrTags
+                  .map((t) => `<span class="pet-attr-chip">${escapeHTML(t)}</span>`)
+                  .join("")}</div>`
+              : ""
+          }
+
+          ${variantsHtml}
+
+          <div class="product-price-block">
+            ${promoActive ? `<span class="price-old">${formatBRL(product.preco)}</span>` : ""}
+            <div class="price-main" data-card-price="${escapeHTML(product.id)}">${formatBRL(info.price)}</div>
+          </div>
+
+          <div class="product-actions">
+            <button
+              type="button"
+              class="btn btn-primary btn-sm btn-full"
+              data-add-cart="${escapeHTML(product.id)}"
+              data-selected-variant="${escapeHTML(info.variant ? info.variant.label : "")}"
+              ${isOut ? "disabled" : ""}
+            >
+              ${isOut ? "Indisponível" : "Adicionar ao Carrinho"}
+            </button>
+          </div>
+        </div>
+      </article>
+    `;
   }
 
   function renderProductsGrid() {
     if (!dom.productsGrid) return;
 
     if (dom.catalogHeading) {
-      dom.catalogHeading.textContent =
-        activeCategory === "Todos" ? "Destaques da Loja" : activeCategory;
+      if (activeSpecialFilter === "ofertas") dom.catalogHeading.textContent = "Ofertas da semana";
+      else if (activeSpecialFilter === "granel") dom.catalogHeading.textContent = "Ração a granel";
+      else if (activeCategory === "Todos") dom.catalogHeading.textContent = "Todos os produtos";
+      else dom.catalogHeading.textContent = activeCategory;
     }
     if (dom.resultsCount) {
       const count = filteredProducts.length;
@@ -632,96 +1069,9 @@
     }
     if (dom.emptyState) dom.emptyState.classList.add("hidden");
 
-    const html = filteredProducts
-      .map((product) => {
-        const info = getDisplayPriceAndStock(product);
-        const variants = getProductVariants(product);
-        const attrs = normalizePetAttributes(product.atributos);
-        const isOut = info.totalStock <= 0;
-        const safeImg = isSafeImageUrl(product.imagem_url) ? product.imagem_url : "";
-        const promoActive =
-          !info.hasVariants &&
-          Number(product.preco_promocional) > 0 &&
-          Number(product.preco_promocional) < Number(product.preco);
-
-        const attrTags = [attrs.marca, attrs.especie, attrs.idade_pet].filter(Boolean).slice(0, 3);
-
-        const variantsHtml = variants.length
-          ? `<div class="product-variants-row">
-              ${variants
-                .map((v, idx) => {
-                  const selected = info.variant && v.label === info.variant.label;
-                  return `<button type="button"
-                    class="variant-chip ${selected ? "active" : ""}"
-                    data-variant-btn="${escapeHTML(product.id)}"
-                    data-variant-label="${escapeHTML(v.label)}"
-                    data-variant-price="${v.preco}"
-                    data-variant-stock="${v.estoque}"
-                    ${v.estoque <= 0 ? "disabled" : ""}
-                    >${escapeHTML(v.label)}</button>`;
-                })
-                .join("")}
-            </div>`
-          : "";
-
-        return `
-          <article class="product-card" data-product-card="${escapeHTML(product.id)}">
-            <div class="product-img-wrap" data-open-product="${escapeHTML(product.id)}">
-              ${
-                safeImg
-                  ? `<img src="${escapeHTML(safeImg)}" alt="${escapeHTML(product.nome)}" loading="lazy" />`
-                  : `<div class="product-img-placeholder">🐾</div>`
-              }
-              ${
-                isOut
-                  ? `<span class="product-tag product-tag--out">Esgotado</span>`
-                  : product.destaque
-                    ? `<span class="product-tag product-tag--amber">Destaque</span>`
-                    : ""
-              }
-            </div>
-
-            <div class="product-body">
-              <div class="product-category-label">${escapeHTML(product.categoria || "Pet Shop")}</div>
-              <h3 class="product-title" data-open-product="${escapeHTML(product.id)}">${escapeHTML(product.nome)}</h3>
-
-              ${
-                attrTags.length
-                  ? `<div class="pet-attrs-row">${attrTags
-                      .map((t) => `<span class="pet-attr-chip">${escapeHTML(t)}</span>`)
-                      .join("")}</div>`
-                  : ""
-              }
-
-              ${variantsHtml}
-
-              <div class="product-price-block">
-                ${
-                  promoActive
-                    ? `<span class="price-old">${formatBRL(product.preco)}</span>`
-                    : ""
-                }
-                <div class="price-main" data-card-price="${escapeHTML(product.id)}">${formatBRL(info.price)}</div>
-              </div>
-
-              <div class="product-actions">
-                <button
-                  type="button"
-                  class="btn btn-primary btn-sm btn-full"
-                  data-add-cart="${escapeHTML(product.id)}"
-                  data-selected-variant="${escapeHTML(info.variant ? info.variant.label : "")}"
-                  ${isOut ? "disabled" : ""}
-                >
-                  ${isOut ? "Indisponível" : "Adicionar ao Carrinho"}
-                </button>
-              </div>
-            </div>
-          </article>
-        `;
-      })
+    dom.productsGrid.innerHTML = filteredProducts
+      .map((product) => buildProductCardHTML(product, { compact: true }))
       .join("");
-
-    dom.productsGrid.innerHTML = html;
   }
 
   function openProductModal(productId, initialVariantLabel = "") {
@@ -1067,6 +1417,7 @@
       }
     }
 
+    renderStoreConcreteInfoAndSeals();
     syncCheckoutModeFields();
     refreshCheckoutSummaryUI();
   }
@@ -1315,7 +1666,7 @@
 
     if (opts.length === 0) {
       dom.checkoutPaymentOptions.innerHTML =
-        `<p style="font-size:0.84rem;color:var(--color-danger-light);">Esta loja ainda não habilitou formas de pagamento no painel administrativo.</p>`;
+        `<p style="font-size:0.84rem;color:var(--color-danger-light);">Esta loja ainda não habilitou formas de pagamento.</p>`;
       checkoutPaymentMethod = "";
       updateCashChangeUI(0);
       return;
@@ -1346,10 +1697,12 @@
     dom.checkoutPaymentOptions.querySelectorAll('input[name="checkoutPaymentMethod"]').forEach((radio) => {
       radio.addEventListener("change", () => {
         checkoutPaymentMethod = radio.value;
-        syncCheckoutModeFields();
+        renderStoreConcreteInfoAndSeals();
+    syncCheckoutModeFields();
       });
     });
 
+    renderStoreConcreteInfoAndSeals();
     syncCheckoutModeFields();
   }
 
@@ -1702,7 +2055,7 @@
       await mountPaymentBrick({
         protocolo: res.protocolo,
         amount: res.total,
-        payerEmail: email || "cliente@petdelivery.com.br",
+        payerEmail: email || "contato@loja.com.br",
         payerCpf: cpf,
         payerName: nome
       });
@@ -1732,7 +2085,7 @@
     if (!publicKey || typeof window.MercadoPago !== "function") {
       showToast(
         "Mercado Pago não configurado",
-        "A Public Key desta loja não foi configurada corretamente no painel.",
+        "Pagamento online indisponível no momento.",
         "error"
       );
       return;
@@ -2177,8 +2530,8 @@
       const cfg = await fetchJSON("/api/push-subscribe", { method: "GET" }, 8000);
       if (!cfg?.configured || !cfg?.vapid_public_key) {
         showToast(
-          "Notificações aguardando chaves VAPID",
-          "A plataforma ainda não configurou VAPID_PUBLIC_KEY na Vercel.",
+          "Lembretes indisponíveis",
+          "Lembretes de notificação ainda não estão disponíveis neste navegador.",
           "info"
         );
         return;
@@ -2253,6 +2606,7 @@
     });
     dom.btnResetFilters?.addEventListener("click", () => {
       activeCategory = "Todos";
+      activeSpecialFilter = "";
       searchQuery = "";
       if (dom.searchInput) dom.searchInput.value = "";
       renderCategoryNav();
@@ -2264,12 +2618,22 @@
       const btn = e.target.closest("[data-category]");
       if (!btn) return;
       activeCategory = btn.getAttribute("data-category") || "Todos";
+      activeSpecialFilter = "";
       renderCategoryNav();
       applyFiltersAndRender();
     });
 
-    // Delegação no Grid de Produtos (variantes, modal e adicionar ao carrinho)
-    dom.productsGrid?.addEventListener("click", (e) => {
+    dom.visualCategoriesRow?.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-visual-cat]");
+      if (!btn) return;
+      activeCategory = btn.getAttribute("data-visual-cat") || "Todos";
+      activeSpecialFilter = btn.getAttribute("data-visual-special") || "";
+      renderCategoryNav();
+      applyFiltersAndRender();
+      document.getElementById("catalogo")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+
+    function handleCardContainerClick(e) {
       const varBtn = e.target.closest("[data-variant-btn]");
       if (varBtn) {
         const prodId = varBtn.getAttribute("data-variant-btn");
@@ -2284,7 +2648,7 @@
           const addBtn = card.querySelector(`[data-add-cart="${prodId}"]`);
           if (addBtn) addBtn.setAttribute("data-selected-variant", label || "");
         }
-        return;
+        return true;
       }
 
       const addBtn = e.target.closest("[data-add-cart]");
@@ -2292,14 +2656,43 @@
         const prodId = addBtn.getAttribute("data-add-cart");
         const variantLabel = addBtn.getAttribute("data-selected-variant") || "";
         addToCart(prodId, variantLabel, 1);
-        return;
+        return true;
       }
 
       const openTarget = e.target.closest("[data-open-product]");
       if (openTarget) {
         const prodId = openTarget.getAttribute("data-open-product");
         openProductModal(prodId);
+        return true;
       }
+      return false;
+    }
+
+    // Delegação no Grid de Produtos e nos Carrosséis (preserva scroll ao adicionar ao carrinho)
+    dom.productsGrid?.addEventListener("click", handleCardContainerClick);
+    dom.storeCarouselsContainer?.addEventListener("click", (e) => {
+      const arrowBtn = e.target.closest("[data-carousel-arrow]");
+      if (arrowBtn) {
+        const dir = Number(arrowBtn.getAttribute("data-carousel-arrow") || 1);
+        const track = arrowBtn.closest(".carousel-track-wrap")?.querySelector(".carousel-track");
+        if (track) {
+          const step = Math.max(240, Math.round(track.clientWidth * 0.72));
+          track.scrollBy({ left: dir * step, behavior: "smooth" });
+        }
+        return;
+      }
+
+      const seeAllBtn = e.target.closest("[data-carousel-see-all]");
+      if (seeAllBtn) {
+        activeCategory = seeAllBtn.getAttribute("data-carousel-see-all") || "Todos";
+        activeSpecialFilter = seeAllBtn.getAttribute("data-carousel-special") || "";
+        renderCategoryNav();
+        applyFiltersAndRender();
+        document.getElementById("catalogo")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        return;
+      }
+
+      handleCardContainerClick(e);
     });
 
     // Carrinho & Modal de Produto
@@ -2377,7 +2770,8 @@
                 outOfAreaDetectedName = addr.bairro;
                 dom.checkoutNeighborhoodSelect.value = OUT_OF_AREA_VALUE;
               }
-              syncCheckoutModeFields();
+              renderStoreConcreteInfoAndSeals();
+    syncCheckoutModeFields();
               refreshCheckoutSummaryUI();
             }
           } else if (dom.checkoutNeighborhood && !dom.checkoutNeighborhood.value) {
@@ -2392,7 +2786,8 @@
       if (selectedBairroId !== OUT_OF_AREA_VALUE) {
         outOfAreaDetectedName = "";
       }
-      syncCheckoutModeFields();
+      renderStoreConcreteInfoAndSeals();
+    syncCheckoutModeFields();
       refreshCheckoutSummaryUI();
     });
 
@@ -2403,7 +2798,8 @@
       const radioRet = document.querySelector('input[name="deliveryMode"][value="retirada"]');
       if (radioRet) radioRet.checked = true;
       if (dom.checkoutNeighborhoodSelect) dom.checkoutNeighborhoodSelect.value = "";
-      syncCheckoutModeFields();
+      renderStoreConcreteInfoAndSeals();
+    syncCheckoutModeFields();
       refreshCheckoutSummaryUI();
     });
 

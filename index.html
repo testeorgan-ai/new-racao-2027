@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PAR Pets | Casas de Ração e Pet Shops Locais</title>
+  <title>Casa de Ração &amp; Pet Shop | Delivery Local</title>
   <meta name="theme-color" content="#16a34a" id="metaThemeColor" />
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/x-icon" href="assets/img/favicon.ico" />
@@ -13,9 +13,9 @@
 
   <!-- Open Graph / WhatsApp -->
   <meta property="og:type" content="website" />
-  <meta property="og:site_name" content="PAR Pets" />
+  <meta property="og:site_name" content="Casa de Ração" />
   <meta property="og:locale" content="pt_BR" />
-  <meta property="og:title" content="Casa de Ração &amp; Pet Shop Local | Delivery Rápido" />
+  <meta property="og:title" content="Casa de Ração &amp; Pet Shop | Delivery Local" />
   <meta property="og:description" content="Rações, petiscos, areias higiênicas e acessórios com entrega rápida via motoboy ou retirada grátis na loja." />
   <meta property="og:image" content="https://new-racao-2027.vercel.app/assets/img/og-image.png" />
   <meta property="og:image:width" content="1200" />
@@ -28,8 +28,8 @@
   {
     "@context": "https://schema.org",
     "@type": "PetStore",
-    "name": "PAR Pets",
-    "description": "Plataforma multi-lojas para casas de ração e pet shops locais.",
+    "name": "Casa de Ração",
+    "description": "Rações, petiscos, higiene e acessórios para seu pet com entrega local.",
     "address": {
       "@type": "PostalAddress",
       "addressCountry": "BR"
@@ -152,36 +152,60 @@
       </nav>
     </header>
 
-    <!-- BANNER PRINCIPAL (HERO) -->
-    <section id="heroSection" class="hero-section">
-      <div class="container hero-grid">
-        <div class="hero-content">
-          <span id="heroPill" class="hero-pill">DELIVERY LOCAL • CASA DE RAÇÃO</span>
-          <h1 id="heroTitle">A ração do seu pet entregue rapidinho na sua porta.</h1>
-          <p id="heroSubtitle">
-            Rações selecionadas, pacotes fechados ou granel, petiscos e higiene pet com entrega local por motoboy.
-          </p>
-          <div class="hero-cta-row">
-            <a href="#catalogo" class="btn btn-primary">Ver Produtos</a>
-            <a href="#diferenciais-loja" class="btn btn-outline">Como funciona a entrega?</a>
+    <!-- BANNER PRINCIPAL DA LOJA (NOVO TOPO CONCRETO) -->
+    <section id="heroSection" class="hero-section store-hero-v2">
+      <div class="container">
+        <div class="store-hero-top-row">
+          <div class="store-hero-identity">
+            <div class="store-hero-badges-row">
+              <span id="heroPill" class="hero-pill">DELIVERY LOCAL</span>
+              <span id="storeHoursStatusBadge" class="store-hours-badge hidden"></span>
+            </div>
+            <h1 id="heroTitle">Casa de Ração</h1>
+            <p id="heroSubtitle">
+              Rações selecionadas, pacotes fechados ou granel, petiscos e higiene pet com entrega local por motoboy.
+            </p>
+          </div>
+
+          <div class="hero-highlight-card">
+            <div id="heroCardBadge" class="highlight-badge">ENTREGA &amp; REGRAS</div>
+            <h3 id="heroCardTitle">Informações desta Loja</h3>
+            <ul id="heroCardList" class="highlight-list">
+              <li id="heroDeliveryRule"><strong>Entrega Motoboy:</strong> carregando...</li>
+              <li id="heroMinOrderRule"><strong>Pedido mínimo:</strong> carregando...</li>
+              <li id="heroPaymentRule"><strong>Pagamento:</strong> carregando...</li>
+            </ul>
           </div>
         </div>
 
-        <div class="hero-highlight-card">
-          <div id="heroCardBadge" class="highlight-badge">ENTREGA LOCAL</div>
-          <h3 id="heroCardTitle">Informações desta Loja</h3>
-          <ul id="heroCardList" class="highlight-list">
-            <li id="heroDeliveryRule"><strong>Entrega Motoboy:</strong> consulte a taxa fixa abaixo.</li>
-            <li id="heroMinOrderRule"><strong>Pedido mínimo:</strong> sem valor mínimo.</li>
-            <li id="heroPaymentRule"><strong>Pagamento:</strong> consulte as opções desta loja.</li>
-          </ul>
+        <!-- INFORMAÇÕES CONCRETAS + SELOS DE CONFIANÇA NA 1ª TELA -->
+        <div id="storeConcreteInfoStrip" class="store-concrete-strip"></div>
+        <div id="storeTrustSeals" class="store-trust-seals"></div>
+
+        <!-- CATEGORIAS COM FOTO / ÍCONE -->
+        <div id="visualCategoriesWrap" class="visual-categories-wrap hidden">
+          <div id="visualCategoriesRow" class="visual-categories-row"></div>
         </div>
       </div>
     </section>
 
-    <!-- VITRINE DE PRODUTOS -->
+    <!-- CARROSSÉIS ESTILO LOJA GRANDE (PETZ / COBASI) -->
+    <section id="storeCarouselsSection" class="carousels-section hidden">
+      <div id="storeCarouselsContainer" class="container carousels-stack"></div>
+    </section>
+
+    <!-- VITRINE DE PRODUTOS (LISTAGEM COMPLETA) -->
     <main id="catalogo" class="catalog-section">
       <div class="container">
+        <!-- BLOCO DE RECOMPRA EM VOZ DA LOJA -->
+        <div id="storeRepurchaseBanner" class="store-repurchase-banner">
+          <span class="store-repurchase-icon">🐾</span>
+          <div>
+            <strong>Acabando a ração? A gente te lembra antes</strong>
+            <p>Compre no seu ritmo e conte com nossa equipe para manter o potinho do seu pet sempre cheio.</p>
+          </div>
+        </div>
+
         <!-- ATALHO RÁPIDO: PEDIR NOVAMENTE -->
         <div id="repeatOrderBar" class="repeat-order-bar hidden">
           <div class="repeat-order-inner">
@@ -197,7 +221,7 @@
 
         <div class="catalog-toolbar">
           <div>
-            <h2 id="catalogHeading">Destaques da Loja</h2>
+            <h2 id="catalogHeading">Todos os produtos</h2>
             <p id="resultsCount" class="results-subtitle">Carregando vitrine...</p>
           </div>
 
@@ -242,6 +266,7 @@
             Atendimento dedicado para cães, gatos, aves e roedores com entrega local rápida.
           </p>
           <p id="footerAddressText" class="footer-text" style="margin-top:10px;"></p>
+          <p id="footerHoursText" class="footer-text hidden" style="margin-top:6px;"></p>
         </div>
 
         <div>
@@ -263,14 +288,12 @@
         <div>
           <h4>Pagamento e Entrega</h4>
           <p id="footerPaymentText" class="footer-text">Confira as opções de pagamento e entrega disponíveis nesta loja.</p>
-          <div style="display:flex;gap:14px;align-items:center;margin-top:12px;">
-            <a id="footerAdminLink" href="admin.html" rel="nofollow" class="btn-link-muted" style="margin-top:0;">Painel do Lojista</a>
-          </div>
         </div>
       </div>
       <div class="footer-bottom">
         <div class="container">
           <span id="footerCopyright">© 2026 — Todos os direitos reservados.</span>
+          <span class="footer-dev-credit"> • Desenvolvido por <strong>PAR Developers</strong></span>
         </div>
       </div>
     </footer>

@@ -214,12 +214,22 @@
       "cfgLojaCidade",
       "cfgLojaTempoEntrega",
       "cfgLojaEndereco",
+      "cfgLojaHorario",
       "cfgLogoFile",
       "cfgLogoUrl",
       "cfgCorPrimariaPicker",
       "cfgCorPrimaria",
       "cfgCorSecundariaPicker",
       "cfgCorSecundaria",
+      "storeLivePreview",
+      "prevStoreLogoImg",
+      "prevStoreLogoFallback",
+      "prevStoreName",
+      "prevStoreCity",
+      "prevStoreHours",
+      "prevStoreDeliveryChip",
+      "prevStoreBtn",
+      "prevStoreBadge",
       "cfgTaxaEntrega",
       "cfgPedidoMinimo",
       "cfgFreteGratisAcima",
@@ -1625,6 +1635,7 @@
     if (dom.cfgLojaCidade) dom.cfgLojaCidade.value = l.cidade || "";
     if (dom.cfgLojaTempoEntrega) dom.cfgLojaTempoEntrega.value = l.tempo_estimado_entrega || "30 a 50 min";
     if (dom.cfgLojaEndereco) dom.cfgLojaEndereco.value = l.endereco_texto || "";
+    if (dom.cfgLojaHorario) dom.cfgLojaHorario.value = l.horario_funcionamento || "";
     if (dom.cfgLogoUrl) dom.cfgLogoUrl.value = l.logo_url || "";
 
     const pColor = normalizeHexColor(l.cor_primaria, "#16a34a");
@@ -1633,6 +1644,7 @@
     if (dom.cfgCorPrimariaPicker) dom.cfgCorPrimariaPicker.value = pColor;
     if (dom.cfgCorSecundaria) dom.cfgCorSecundaria.value = sColor;
     if (dom.cfgCorSecundariaPicker) dom.cfgCorSecundariaPicker.value = sColor;
+    updateStoreLivePreview();
 
     if (dom.cfgTaxaEntrega) dom.cfgTaxaEntrega.value = l.taxa_entrega_fixa ?? 0;
     if (dom.cfgPedidoMinimo) dom.cfgPedidoMinimo.value = l.pedido_minimo ?? 0;
@@ -1652,6 +1664,46 @@
       const configured = String(l.mp_access_token || "").trim().length > 10;
       dom.cfgTokenStatusBadge.textContent = configured ? "Token Configurado" : "Não configurado";
       dom.cfgTokenStatusBadge.className = `badge ${configured ? "badge-pago" : "badge-pendente"}`;
+    }
+  }
+
+  function updateStoreLivePreview() {
+    if (!dom.storeLivePreview) return;
+    const pColor = normalizeHexColor(dom.cfgCorPrimaria?.value, "#16a34a");
+    const sColor = normalizeHexColor(dom.cfgCorSecundaria?.value, "#f59e0b");
+    dom.storeLivePreview.style.setProperty("--preview-primary", pColor);
+    dom.storeLivePreview.style.setProperty("--preview-accent", sColor);
+
+    const nome = String(dom.cfgLojaNome?.value || currentLoja?.nome || "Minha Loja").trim();
+    const cidade = String(dom.cfgLojaCidade?.value || currentLoja?.cidade || "").trim();
+    const horario = String(dom.cfgLojaHorario?.value || "").trim();
+    const taxa = Math.max(0, Number(dom.cfgTaxaEntrega?.value || 0));
+    const logoUrl = String(dom.cfgLogoUrl?.value || "").trim();
+
+    if (dom.prevStoreName) dom.prevStoreName.textContent = nome;
+    if (dom.prevStoreCity) dom.prevStoreCity.textContent = cidade || "Entrega local";
+    if (dom.prevStoreDeliveryChip) {
+      dom.prevStoreDeliveryChip.textContent =
+        taxa > 0 ? `🛵 Entrega: ${formatBRL(taxa)}` : "🛵 Entrega Grátis";
+    }
+    if (dom.prevStoreHours) {
+      if (horario) {
+        const isOpen = currentLoja?.aberto !== false;
+        dom.prevStoreHours.textContent = `${isOpen ? "● Aberta" : "● Fechada"} • ${horario}`;
+        dom.prevStoreHours.classList.remove("hidden");
+      } else {
+        dom.prevStoreHours.classList.add("hidden");
+      }
+    }
+    if (dom.prevStoreLogoImg && dom.prevStoreLogoFallback) {
+      if (isSafeImageUrl(logoUrl)) {
+        dom.prevStoreLogoImg.src = logoUrl;
+        dom.prevStoreLogoImg.classList.remove("hidden");
+        dom.prevStoreLogoFallback.classList.add("hidden");
+      } else {
+        dom.prevStoreLogoImg.classList.add("hidden");
+        dom.prevStoreLogoFallback.classList.remove("hidden");
+      }
     }
   }
 
@@ -1706,6 +1758,7 @@
         cidade: String(dom.cfgLojaCidade?.value || "").trim(),
         tempo_estimado_entrega: String(dom.cfgLojaTempoEntrega?.value || "30 a 50 min").trim(),
         endereco_texto: String(dom.cfgLojaEndereco?.value || "").trim(),
+        horario_funcionamento: String(dom.cfgLojaHorario?.value || "").trim(),
         logo_url: logoUrl,
         cor_primaria: normalizeHexColor(dom.cfgCorPrimaria?.value, "#16a34a"),
         cor_secundaria: normalizeHexColor(dom.cfgCorSecundaria?.value, "#f59e0b"),
@@ -1721,13 +1774,27 @@
         ntfy_topic: canNtfy ? String(dom.cfgNtfyTopic?.value || "").trim() : currentLoja.ntfy_topic || ""
       };
 
-      const { data, error } = await client
+      let { data, error } = await client
         .from("lojas")
         .update(payload)
         .eq("id", currentLoja.id)
         .eq("owner_id", currentSession.user.id)
         .select("*")
         .single();
+
+      if (error && /horario_funcionamento|PGRST204|42703/i.test(error.message || "")) {
+        const legacyPayload = { ...payload };
+        delete legacyPayload.horario_funcionamento;
+        const retryRes = await client
+          .from("lojas")
+          .update(legacyPayload)
+          .eq("id", currentLoja.id)
+          .eq("owner_id", currentSession.user.id)
+          .select("*")
+          .single();
+        data = retryRes.data;
+        error = retryRes.error;
+      }
 
       if (error) throw error;
 
@@ -2102,21 +2169,29 @@
       }
     });
 
-    // Configurações da Loja & Cores & Token
+    // Configurações da Loja & Cores & Token & Prévia ao vivo
     dom.cfgCorPrimariaPicker?.addEventListener("input", () => {
       if (dom.cfgCorPrimaria) dom.cfgCorPrimaria.value = dom.cfgCorPrimariaPicker.value;
+      updateStoreLivePreview();
     });
     dom.cfgCorPrimaria?.addEventListener("input", () => {
       const norm = normalizeHexColor(dom.cfgCorPrimaria.value, "#16a34a");
       if (dom.cfgCorPrimariaPicker) dom.cfgCorPrimariaPicker.value = norm;
+      updateStoreLivePreview();
     });
 
     dom.cfgCorSecundariaPicker?.addEventListener("input", () => {
       if (dom.cfgCorSecundaria) dom.cfgCorSecundaria.value = dom.cfgCorSecundariaPicker.value;
+      updateStoreLivePreview();
     });
     dom.cfgCorSecundaria?.addEventListener("input", () => {
       const norm = normalizeHexColor(dom.cfgCorSecundaria.value, "#f59e0b");
       if (dom.cfgCorSecundariaPicker) dom.cfgCorSecundariaPicker.value = norm;
+      updateStoreLivePreview();
+    });
+
+    [dom.cfgLojaNome, dom.cfgLojaCidade, dom.cfgLojaHorario, dom.cfgTaxaEntrega, dom.cfgLogoUrl].forEach((el) => {
+      el?.addEventListener("input", updateStoreLivePreview);
     });
 
     dom.btnToggleTokenVis?.addEventListener("click", () => {
