@@ -1,7 +1,7 @@
 // ============================================================================
 // SERVICE WORKER PWA — CACHE + WEB PUSH NATIVO PARA LEMBRETE DE RECOMPRA
 // ============================================================================
-const CACHE_NAME = "par-pets-v11";
+const CACHE_NAME = "par-pets-v12";
 const STATIC_ASSETS = [
   "/",
   "/index.html",

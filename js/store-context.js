@@ -9,8 +9,47 @@
 (function () {
   const SESSION_SLUG_KEY = "multi_store_active_slug";
   const SESSION_LOJA_ID_KEY = "multi_store_active_loja_id";
+  const DEFAULT_PLATFORM_THEME_COLOR = "#EA580C";
+  const DEFAULT_PLATFORM_TITLE =
+    "PAR Pets | Crie a Loja Online de Delivery da Sua Casa de Ração";
+  const DEFAULT_PLATFORM_OG_TITLE =
+    "PAR Pets — Sua Casa de Ração Vendendo Online Sem Comissão";
+  const DEFAULT_PLATFORM_DESC =
+    "Sistema completo de delivery local para Casas de Ração e Pet Shops. 0% de comissão sobre vendas, venda por kg ou granel, Pix e motoboy próprio.";
+  const DEFAULT_PLATFORM_OG_DESC =
+    "Monte sua vitrine com peso e granel, entrega local via motoboy, pagamento online ou na entrega e notificações no celular.";
+  const DEFAULT_PLATFORM_OG_IMAGE =
+    "https://new-racao-2027.vercel.app/assets/img/og-image.png?v=2";
   let activeStore = null;
   let resolvedViaCustomDomain = false;
+
+  function inferImageMimeType(url) {
+    const cleanPath = String(url || "")
+      .trim()
+      .split("#")[0]
+      .split("?")[0]
+      .toLowerCase();
+    if (cleanPath.endsWith(".webp")) return "image/webp";
+    if (cleanPath.endsWith(".png")) return "image/png";
+    if (cleanPath.endsWith(".jpg") || cleanPath.endsWith(".jpeg")) return "image/jpeg";
+    if (cleanPath.endsWith(".svg")) return "image/svg+xml";
+    if (cleanPath.endsWith(".ico")) return "image/x-icon";
+    if (cleanPath.endsWith(".gif")) return "image/gif";
+    return "";
+  }
+
+  function setOrCreateMeta(attrName, attrValue, content) {
+    if (typeof document === "undefined" || !content) return;
+    let el = document.querySelector(`meta[${attrName}="${attrValue}"]`);
+    if (!el && document.head) {
+      el = document.createElement("meta");
+      el.setAttribute(attrName, attrValue);
+      document.head.appendChild(el);
+    }
+    if (el) {
+      el.setAttribute("content", content);
+    }
+  }
 
   function sanitizeSlug(raw) {
     return String(raw || "")
@@ -135,14 +174,129 @@
     return `petstore_${id}_${cleanSuffix}`;
   }
 
+  function updateDynamicPwaLinks(loja) {
+    if (typeof document === "undefined") return;
+    const utils = window.StoreUtils;
+    const rawLogo = String(loja?.logo_url || "").trim();
+    const hasValidLogo = utils
+      ? utils.isSafeImageUrl(rawLogo)
+      : /^https?:\/\//i.test(rawLogo);
+    const logoMime = hasValidLogo ? inferImageMimeType(rawLogo) : "";
+    const slug = sanitizeSlug(loja?.slug || "");
+
+    // 1. Favicon da aba (todos os tamanhos) -> logo da loja ou fallback PAR Pets
+    const iconLinks = document.querySelectorAll('link[rel="icon"], link[rel="shortcut icon"]');
+    iconLinks.forEach((link) => {
+      if (!link.hasAttribute("data-default-href")) {
+        link.setAttribute("data-default-href", link.getAttribute("href") || "/assets/img/favicon.ico?v=2");
+      }
+      if (!link.hasAttribute("data-default-type")) {
+        link.setAttribute("data-default-type", link.getAttribute("type") || "");
+      }
+
+      if (hasValidLogo) {
+        link.setAttribute("href", rawLogo);
+        if (logoMime) {
+          link.setAttribute("type", logoMime);
+        } else {
+          link.removeAttribute("type");
+        }
+      } else {
+        const defaultHref = link.getAttribute("data-default-href") || "/assets/img/favicon.ico?v=2";
+        const defaultType = link.getAttribute("data-default-type") || "";
+        link.setAttribute("href", defaultHref);
+        if (defaultType) {
+          link.setAttribute("type", defaultType);
+        } else {
+          link.removeAttribute("type");
+        }
+      }
+    });
+
+    // 2. Apple touch icon -> logo da loja ou fallback PAR Pets
+    const appleEl =
+      document.getElementById("appleTouchIconLink") ||
+      document.querySelector('link[rel="apple-touch-icon"]');
+    if (appleEl) {
+      if (!appleEl.hasAttribute("data-default-href")) {
+        appleEl.setAttribute(
+          "data-default-href",
+          appleEl.getAttribute("href") || "/assets/img/apple-touch-icon.png?v=2"
+        );
+      }
+      const defaultApple =
+        appleEl.getAttribute("data-default-href") || "/assets/img/apple-touch-icon.png?v=2";
+      appleEl.setAttribute("href", hasValidLogo ? rawLogo : defaultApple);
+    }
+
+    // 3. Manifest PWA -> dinâmico por loja ou fallback estático da plataforma
+    const manifestEl =
+      document.getElementById("appManifestLink") ||
+      document.querySelector('link[rel="manifest"]');
+    if (manifestEl) {
+      if (!manifestEl.hasAttribute("data-default-href")) {
+        manifestEl.setAttribute("data-default-href", manifestEl.getAttribute("href") || "manifest.json");
+      }
+      const defaultManifest = manifestEl.getAttribute("data-default-href") || "manifest.json";
+      manifestEl.setAttribute(
+        "href",
+        slug ? `/api/manifest?loja=${encodeURIComponent(slug)}` : defaultManifest
+      );
+    }
+  }
+
+  function resetToPlatformIdentity() {
+    if (typeof document === "undefined") return;
+    updateDynamicPwaLinks(null);
+
+    document.title = DEFAULT_PLATFORM_TITLE;
+
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      const defaultTheme =
+        metaTheme.getAttribute("data-default-content") || DEFAULT_PLATFORM_THEME_COLOR;
+      metaTheme.setAttribute("content", defaultTheme);
+    }
+
+    const ogImgEl = document.querySelector('meta[property="og:image"]');
+    const defaultOgImage =
+      (ogImgEl && ogImgEl.getAttribute("data-default-content")) || DEFAULT_PLATFORM_OG_IMAGE;
+
+    setOrCreateMeta("property", "og:site_name", "PAR Pets");
+    setOrCreateMeta("property", "og:title", DEFAULT_PLATFORM_OG_TITLE);
+    setOrCreateMeta("property", "og:description", DEFAULT_PLATFORM_OG_DESC);
+    setOrCreateMeta("property", "og:image", defaultOgImage);
+    setOrCreateMeta("name", "twitter:title", DEFAULT_PLATFORM_OG_TITLE);
+    setOrCreateMeta("name", "twitter:description", DEFAULT_PLATFORM_OG_DESC);
+    setOrCreateMeta("name", "twitter:image", defaultOgImage);
+    setOrCreateMeta("name", "description", DEFAULT_PLATFORM_DESC);
+
+    const jsonLdEl = document.getElementById("storeJsonLd");
+    if (jsonLdEl) {
+      jsonLdEl.textContent = JSON.stringify({
+        "@context": "https://schema.org",
+        "@type": "Organization",
+        name: "PAR Pets",
+        description: DEFAULT_PLATFORM_DESC
+      });
+    }
+  }
+
   function applyStoreTheme(loja) {
     if (!loja || typeof document === "undefined") return;
     const utils = window.StoreUtils;
     const defaults = window.PLATFORM_CONFIG?.defaults || {};
 
+    const rawPrimary = String(
+      loja.hasExplicitPrimaryColor === false ? "" : loja.cor_primaria || ""
+    ).trim();
+    const hasValidPrimary = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(rawPrimary);
+
     const corPrimaria = utils
-      ? utils.normalizeHexColor(loja.cor_primaria, defaults.corPrimaria || "#16a34a")
-      : loja.cor_primaria || "#16a34a";
+      ? utils.normalizeHexColor(rawPrimary, defaults.corPrimaria || "#16a34a")
+      : hasValidPrimary
+        ? rawPrimary.toLowerCase()
+        : "#16a34a";
     const corSecundaria = utils
       ? utils.normalizeHexColor(loja.cor_secundaria, defaults.corSecundaria || "#f59e0b")
       : loja.cor_secundaria || "#f59e0b";
@@ -160,48 +314,87 @@
     root.style.setProperty("--color-accent", corSecundaria);
     root.style.setProperty("--color-accent-rgb", rgbSecundaria);
 
-    const metaTheme = document.querySelector('meta[name="theme-color"]');
-    if (metaTheme) metaTheme.setAttribute("content", corPrimaria);
+    // Favicons, apple-touch-icon e manifest PWA
+    updateDynamicPwaLinks(loja);
 
-    const storeName = String(loja.nome || "Casa de Ração").trim();
+    // 6. theme-color -> cor_primaria da loja (fallback padrão PAR Pets se campo vazio)
+    const themeColorValue = hasValidPrimary ? corPrimaria : DEFAULT_PLATFORM_THEME_COLOR;
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute("content", themeColorValue);
+
+    // 5. <title>, og:title, og:site_name, og:description, twitter:* e meta description
+    const rawName = String(loja.hasExplicitName === false ? "" : loja.nome || "").trim();
+    const hasStoreName = Boolean(rawName);
+    const storeName = hasStoreName ? rawName : "PAR Pets";
     const cityName = String(loja.cidade || "").trim();
-    const defaultsSlogan = String(loja.slogan || defaults.slogan || "").trim();
-    const pageTitle = cityName
-      ? `${storeName} — Casa de Ração em ${cityName}`
-      : `${storeName} — Casa de Ração`;
-    const metaDesc = `${storeName}${cityName ? ` em ${cityName}` : ""}: ${defaultsSlogan || "Rações, petiscos e cuidados para seu pet com entrega local."}`;
+    const rawSlogan = String(
+      loja.rawSlogan !== undefined ? loja.rawSlogan : loja.slogan || ""
+    ).trim();
+
+    const pageTitle = hasStoreName
+      ? cityName
+        ? `${storeName} — Casa de Ração em ${cityName}`
+        : `${storeName} — Casa de Ração`
+      : DEFAULT_PLATFORM_TITLE;
+
+    const metaDesc = hasStoreName
+      ? `${storeName}${cityName ? ` em ${cityName}` : ""}: ${rawSlogan || "Rações, petiscos e cuidados para seu pet com entrega local."}`
+      : DEFAULT_PLATFORM_DESC;
 
     document.title = pageTitle;
 
-    const setMeta = (selector, value) => {
-      const el = document.querySelector(selector);
-      if (el && value) el.setAttribute("content", value);
-    };
-    setMeta('meta[property="og:site_name"]', storeName);
-    setMeta('meta[property="og:title"]', pageTitle);
-    setMeta('meta[property="og:description"]', metaDesc);
-    setMeta('meta[name="description"]', metaDesc);
+    setOrCreateMeta("property", "og:site_name", storeName);
+    setOrCreateMeta("property", "og:title", pageTitle);
+    setOrCreateMeta("property", "og:description", metaDesc);
+    setOrCreateMeta("name", "twitter:title", pageTitle);
+    setOrCreateMeta("name", "twitter:description", metaDesc);
+    setOrCreateMeta("name", "description", metaDesc);
 
-    const utilsRef = window.StoreUtils;
-    if (utilsRef && utilsRef.isSafeImageUrl(loja.logo_url)) {
-      setMeta('meta[property="og:image"]', loja.logo_url);
-      setMeta('meta[name="twitter:image"]', loja.logo_url);
+    // 4. og:image e twitter:image -> logo da loja (ou fallback PAR Pets se sem logo)
+    const rawLogo = String(loja.logo_url || "").trim();
+    const hasValidLogo = utils
+      ? utils.isSafeImageUrl(rawLogo)
+      : /^https?:\/\//i.test(rawLogo);
+    const ogImgEl = document.querySelector('meta[property="og:image"]');
+    const defaultOgImage =
+      (ogImgEl && ogImgEl.getAttribute("data-default-content")) || DEFAULT_PLATFORM_OG_IMAGE;
+    const targetOgImage = hasValidLogo ? rawLogo : defaultOgImage;
+
+    setOrCreateMeta("property", "og:image", targetOgImage);
+    setOrCreateMeta("name", "twitter:image", targetOgImage);
+
+    if (hasValidLogo) {
+      document
+        .querySelectorAll('meta[property="og:image:width"], meta[property="og:image:height"]')
+        .forEach((el) => el.remove());
     }
 
+    // 7. JSON-LD da loja -> nome, cidade, logo e horário quando houver
     const jsonLdEl = document.getElementById("storeJsonLd");
     if (jsonLdEl) {
-      const schemaObj = {
-        "@context": "https://schema.org",
-        "@type": "PetStore",
-        name: storeName,
-        description: metaDesc,
-        address: {
-          "@type": "PostalAddress",
-          ...(loja.endereco_texto ? { streetAddress: loja.endereco_texto } : {}),
-          ...(cityName ? { addressLocality: cityName } : {}),
-          addressCountry: "BR"
-        }
-      };
+      const cleanEndereco = String(loja.endereco_texto || "").trim();
+      const cleanHorario = String(loja.horario_funcionamento || "").trim();
+      const schemaObj = hasStoreName
+        ? {
+            "@context": "https://schema.org",
+            "@type": "PetStore",
+            name: storeName,
+            description: metaDesc,
+            ...(hasValidLogo ? { logo: rawLogo, image: rawLogo } : {}),
+            ...(cleanHorario ? { openingHours: cleanHorario } : {}),
+            address: {
+              "@type": "PostalAddress",
+              ...(cleanEndereco ? { streetAddress: cleanEndereco } : {}),
+              ...(cityName ? { addressLocality: cityName } : {}),
+              addressCountry: "BR"
+            }
+          }
+        : {
+            "@context": "https://schema.org",
+            "@type": "Organization",
+            name: "PAR Pets",
+            description: DEFAULT_PLATFORM_DESC
+          };
       jsonLdEl.textContent = JSON.stringify(schemaObj);
     }
   }
@@ -209,19 +402,25 @@
   function normalizePublicLojaRow(row) {
     if (!row || typeof row !== "object") return null;
     const defaults = window.PLATFORM_CONFIG?.defaults || {};
+    const rawNome = String(row.nome || "").trim();
+    const rawSlogan = String(row.slogan || "").trim();
+    const rawPrimary = String(row.cor_primaria || "").trim();
     return {
       id: row.id,
       slug: String(row.slug || "").trim(),
       dominio_customizado: normalizeHostname(row.dominio_customizado || ""),
-      nome: String(row.nome || "Casa de Ração").trim(),
-      slogan: String(row.slogan || defaults.slogan || "").trim(),
+      nome: rawNome || "Casa de Ração",
+      hasExplicitName: Boolean(rawNome),
+      slogan: rawSlogan || String(defaults.slogan || "").trim(),
+      rawSlogan,
       whatsapp: String(row.whatsapp || "").trim(),
       instagram: String(row.instagram || "").trim(),
       endereco_texto: String(row.endereco_texto || "").trim(),
       cidade: String(row.cidade || "").trim(),
       horario_funcionamento: String(row.horario_funcionamento || "").trim(),
       logo_url: String(row.logo_url || "").trim(),
-      cor_primaria: String(row.cor_primaria || defaults.corPrimaria || "#16a34a").trim(),
+      cor_primaria: rawPrimary || String(defaults.corPrimaria || "#16a34a").trim(),
+      hasExplicitPrimaryColor: /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(rawPrimary),
       cor_secundaria: String(row.cor_secundaria || defaults.corSecundaria || "#f59e0b").trim(),
       taxa_entrega_fixa: Math.max(0, Number(row.taxa_entrega_fixa || 0)),
       pedido_minimo: Math.max(0, Number(row.pedido_minimo || 0)),
@@ -246,25 +445,6 @@
       ).trim(),
       ativo: row.ativo !== false
     };
-  }
-
-  function updateDynamicPwaLinks(loja) {
-    if (!loja || typeof document === "undefined") return;
-    const manifestEl =
-      document.getElementById("appManifestLink") ||
-      document.querySelector('link[rel="manifest"]');
-    if (manifestEl && loja.slug) {
-      manifestEl.setAttribute("href", `/api/manifest?loja=${encodeURIComponent(loja.slug)}`);
-    }
-
-    const appleEl =
-      document.getElementById("appleTouchIconLink") ||
-      document.querySelector('link[rel="apple-touch-icon"]');
-    if (appleEl) {
-      const logo = String(loja.logo_url || "").trim();
-      const hasValidLogo = /^https?:\/\//i.test(logo);
-      appleEl.setAttribute("href", hasValidLogo ? logo : "/assets/img/apple-touch-icon.png");
-    }
   }
 
   function activateStoreRow(row, { viaCustomDomain = false } = {}) {
@@ -441,6 +621,7 @@
     message = "",
     availableStores = []
   } = {}) {
+    resetToPlatformIdentity();
     const mainApp = document.getElementById("storeMainApp");
     const notFoundView = document.getElementById("storeNotFoundView");
     const titleEl = document.getElementById("storeNotFoundTitle");

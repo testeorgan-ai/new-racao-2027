@@ -4,6 +4,9 @@
   "functions": {
     "api/product-page.js": {
       "includeFiles": "{index.html,js/config.js}"
+    },
+    "api/store-page.js": {
+      "includeFiles": "{index.html,js/config.js}"
     }
   },
   "rewrites": [
