@@ -50,8 +50,11 @@ export default function middleware(request) {
       });
     }
 
-    const target = new URL("/api/store-page", url.origin);
-    target.search = url.search;
+    const target = new URL("/api/public", url.origin);
+    url.searchParams.forEach((value, key) => {
+      target.searchParams.append(key, value);
+    });
+    target.searchParams.set("route", "store-page");
 
     return new Response(null, {
       headers: {

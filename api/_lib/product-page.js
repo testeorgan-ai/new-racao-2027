@@ -12,7 +12,7 @@ const {
   formatBRL,
   isSafeImageUrl,
   normalizeProductVariations
-} = require("./_lib/utils");
+} = require("./utils");
 
 let cachedBaseHtml = null;
 
@@ -20,7 +20,7 @@ function getBaseHtml() {
   if (cachedBaseHtml) return cachedBaseHtml;
 
   const candidates = [
-    path.join(__dirname, "..", "index.html"),
+    path.join(__dirname, "..", "..", "index.html"),
     path.join(process.cwd(), "index.html")
   ];
 

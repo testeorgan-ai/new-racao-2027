@@ -11,7 +11,7 @@ const {
   buildSupabaseHeaders,
   isSafeImageUrl,
   normalizeHostname
-} = require("./_lib/utils");
+} = require("./utils");
 
 const PLATFORM_MANIFEST = {
   id: "/",

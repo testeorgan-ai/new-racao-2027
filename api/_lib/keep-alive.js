@@ -1,9 +1,10 @@
 // ============================================================================
 // SERVERLESS: KEEP-ALIVE SUPABASE MULTI-TENANT
 // ============================================================================
-const { getSupabaseConfig, buildSupabaseHeaders } = require("./_lib/utils");
+const { getSupabaseConfig, buildSupabaseHeaders } = require("./utils");
 
 module.exports = async (req, res) => {
+  res.setHeader("Cache-Control", "no-store, max-age=0");
   if (req.method !== "GET" && req.method !== "HEAD") {
     return res.status(405).json({ error: "Método não permitido." });
   }

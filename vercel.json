@@ -2,21 +2,38 @@
   "cleanUrls": true,
   "trailingSlash": false,
   "functions": {
-    "api/product-page.js": {
-      "includeFiles": "{index.html,js/config.js}"
-    },
-    "api/store-page.js": {
+    "api/public.js": {
       "includeFiles": "{index.html,js/config.js}"
     }
   },
   "rewrites": [
     {
       "source": "/sitemap.xml",
-      "destination": "/api/sitemap"
+      "destination": "/api/public?route=sitemap"
+    },
+    {
+      "source": "/api/sitemap",
+      "destination": "/api/public?route=sitemap"
     },
     {
       "source": "/p/:id",
-      "destination": "/api/product-page?id=:id"
+      "destination": "/api/public?route=product-page&id=:id"
+    },
+    {
+      "source": "/api/product-page",
+      "destination": "/api/public?route=product-page"
+    },
+    {
+      "source": "/api/manifest",
+      "destination": "/api/public?route=manifest"
+    },
+    {
+      "source": "/api/store-page",
+      "destination": "/api/public?route=store-page"
+    },
+    {
+      "source": "/api/keep-alive",
+      "destination": "/api/public?route=keep-alive"
     },
     {
       "source": "/planos",
@@ -25,7 +42,7 @@
   ],
   "crons": [
     {
-      "path": "/api/keep-alive",
+      "path": "/api/public?route=keep-alive",
       "schedule": "0 12 * * *"
     },
     {

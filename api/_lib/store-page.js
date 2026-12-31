@@ -16,7 +16,7 @@ const {
   getSafeBaseUrl,
   isSafeImageUrl,
   normalizeHostname
-} = require("./_lib/utils");
+} = require("./utils");
 
 const DEFAULT_PLATFORM_THEME_COLOR = "#EA580C";
 const DEFAULT_PLATFORM_OG_FALLBACK_PATH = "/assets/img/og-image.png?v=2";
@@ -27,7 +27,7 @@ function getBaseHtml() {
   if (cachedBaseHtml) return cachedBaseHtml;
 
   const candidates = [
-    path.join(__dirname, "..", "index.html"),
+    path.join(__dirname, "..", "..", "index.html"),
     path.join(process.cwd(), "index.html")
   ];
 

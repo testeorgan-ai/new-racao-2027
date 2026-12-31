@@ -7,7 +7,7 @@ const {
   normalizeHostname,
   getRequestOrigin,
   getSafeBaseUrl
-} = require("./_lib/utils");
+} = require("./utils");
 
 function xmlEscape(str) {
   return String(str ?? "")
