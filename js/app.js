@@ -1507,6 +1507,7 @@
   function openCartDrawer() {
     if (dom.cartOverlay) dom.cartOverlay.classList.add("active");
     if (dom.cartDrawer) dom.cartDrawer.classList.add("active");
+    document.documentElement.classList.add("cart-open");
     document.body.classList.add("cart-open");
     updateCartTotalsUI();
   }
@@ -1514,6 +1515,7 @@
   function closeCartDrawer() {
     if (dom.cartOverlay) dom.cartOverlay.classList.remove("active");
     if (dom.cartDrawer) dom.cartDrawer.classList.remove("active");
+    document.documentElement.classList.remove("cart-open");
     document.body.classList.remove("cart-open");
   }
 
