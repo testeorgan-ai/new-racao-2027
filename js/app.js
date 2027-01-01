@@ -112,6 +112,7 @@
       "productModalBody",
       "cartOverlay",
       "cartDrawer",
+      "cartHeaderCount",
       "closeCartBtn",
       "cartItemsContainer",
       "deliveryModeToggle",
@@ -1244,11 +1245,26 @@
     renderCart();
   }
 
+  function removeCartItem(productId, variantLabel) {
+    const key = getCartItemKey(productId, variantLabel);
+    const idx = cart.findIndex((i) => getCartItemKey(i.id, i.variacao_label) === key);
+    if (idx === -1) return;
+
+    cart.splice(idx, 1);
+    saveCartToStorage();
+    renderCart();
+  }
+
   function renderCart() {
     const totalCount = cart.reduce((sum, i) => sum + Number(i.quantidade || 1), 0);
     if (dom.cartBadge) dom.cartBadge.textContent = String(totalCount);
+    if (dom.cartHeaderCount) {
+      dom.cartHeaderCount.textContent =
+        totalCount > 0 ? `(${totalCount} ${totalCount === 1 ? "item" : "itens"})` : "";
+    }
 
     if (dom.cartItemsContainer) {
+      const prevScrollTop = dom.cartItemsContainer.scrollTop;
       if (cart.length === 0) {
         dom.cartItemsContainer.innerHTML = `
           <div class="empty-cart-box">
@@ -1273,15 +1289,25 @@
                   }
                   <div class="cart-item-price">${formatBRL(item.preco * item.quantidade)}</div>
                 </div>
-                <div class="cart-item-qty">
-                  <button type="button" data-qty-minus="${escapeHTML(item.id)}" data-qty-var="${escapeHTML(item.variacao_label)}">-</button>
-                  <span>${item.quantidade}</span>
-                  <button type="button" data-qty-plus="${escapeHTML(item.id)}" data-qty-var="${escapeHTML(item.variacao_label)}">+</button>
+                <div class="cart-item-actions">
+                  <div class="cart-item-qty">
+                    <button type="button" data-qty-minus="${escapeHTML(item.id)}" data-qty-var="${escapeHTML(item.variacao_label)}" aria-label="Diminuir quantidade">-</button>
+                    <span>${item.quantidade}</span>
+                    <button type="button" data-qty-plus="${escapeHTML(item.id)}" data-qty-var="${escapeHTML(item.variacao_label)}" aria-label="Aumentar quantidade">+</button>
+                  </div>
+                  <button type="button" class="cart-item-remove" data-remove-item="${escapeHTML(item.id)}" data-remove-var="${escapeHTML(item.variacao_label)}" aria-label="Remover ${escapeHTML(item.nome)}">Remover</button>
                 </div>
               </div>
             `;
           })
           .join("");
+        if (prevScrollTop > 0) {
+          const maxScroll = Math.max(
+            0,
+            dom.cartItemsContainer.scrollHeight - dom.cartItemsContainer.clientHeight
+          );
+          dom.cartItemsContainer.scrollTop = Math.min(prevScrollTop, maxScroll);
+        }
       }
     }
 
@@ -1477,12 +1503,14 @@
   function openCartDrawer() {
     if (dom.cartOverlay) dom.cartOverlay.classList.add("active");
     if (dom.cartDrawer) dom.cartDrawer.classList.add("active");
+    document.body.classList.add("cart-open");
     updateCartTotalsUI();
   }
 
   function closeCartDrawer() {
     if (dom.cartOverlay) dom.cartOverlay.classList.remove("active");
     if (dom.cartDrawer) dom.cartDrawer.classList.remove("active");
+    document.body.classList.remove("cart-open");
   }
 
   // Recompra em 1 clique
@@ -2625,12 +2653,25 @@
     dom.openCartBtn?.addEventListener("click", openCartDrawer);
     dom.closeCartBtn?.addEventListener("click", closeCartDrawer);
     dom.cartOverlay?.addEventListener("click", closeCartDrawer);
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && dom.cartDrawer?.classList.contains("active")) {
+        closeCartDrawer();
+      }
+    });
     dom.closeProductModal?.addEventListener("click", closeProductModal);
     dom.productModal?.addEventListener("click", (e) => {
       if (e.target === dom.productModal) closeProductModal();
     });
 
     dom.cartItemsContainer?.addEventListener("click", (e) => {
+      const removeBtn = e.target.closest("[data-remove-item]");
+      if (removeBtn) {
+        removeCartItem(
+          removeBtn.getAttribute("data-remove-item"),
+          removeBtn.getAttribute("data-remove-var") || ""
+        );
+        return;
+      }
       const minus = e.target.closest("[data-qty-minus]");
       if (minus) {
         updateCartItemQty(
