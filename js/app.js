@@ -1280,22 +1280,26 @@
             return `
               <div class="cart-item">
                 ${imgHtml}
-                <div class="cart-item-info">
-                  <div class="cart-item-title">${escapeHTML(item.nome)}</div>
-                  ${
-                    item.variacao_label
-                      ? `<div class="cart-item-variant">Opção: ${escapeHTML(item.variacao_label)}</div>`
-                      : ""
-                  }
-                  <div class="cart-item-price">${formatBRL(item.preco * item.quantidade)}</div>
-                </div>
-                <div class="cart-item-actions">
-                  <div class="cart-item-qty">
-                    <button type="button" data-qty-minus="${escapeHTML(item.id)}" data-qty-var="${escapeHTML(item.variacao_label)}" aria-label="Diminuir quantidade">-</button>
-                    <span>${item.quantidade}</span>
-                    <button type="button" data-qty-plus="${escapeHTML(item.id)}" data-qty-var="${escapeHTML(item.variacao_label)}" aria-label="Aumentar quantidade">+</button>
+                <div class="cart-item-body">
+                  <div class="cart-item-top">
+                    <div class="cart-item-title" title="${escapeHTML(item.nome)}">${escapeHTML(item.nome)}</div>
+                    ${
+                      item.variacao_label
+                        ? `<span class="cart-item-variant">${escapeHTML(item.variacao_label)}</span>`
+                        : ""
+                    }
                   </div>
-                  <button type="button" class="cart-item-remove" data-remove-item="${escapeHTML(item.id)}" data-remove-var="${escapeHTML(item.variacao_label)}" aria-label="Remover ${escapeHTML(item.nome)}">Remover</button>
+                  <div class="cart-item-bottom">
+                    <div class="cart-item-price">${formatBRL(item.preco * item.quantidade)}</div>
+                    <div class="cart-item-controls">
+                      <button type="button" class="cart-item-remove" data-remove-item="${escapeHTML(item.id)}" data-remove-var="${escapeHTML(item.variacao_label)}" aria-label="Remover ${escapeHTML(item.nome)}">Remover</button>
+                      <div class="cart-item-qty">
+                        <button type="button" data-qty-minus="${escapeHTML(item.id)}" data-qty-var="${escapeHTML(item.variacao_label)}" aria-label="Diminuir quantidade">-</button>
+                        <span>${item.quantidade}</span>
+                        <button type="button" data-qty-plus="${escapeHTML(item.id)}" data-qty-var="${escapeHTML(item.variacao_label)}" aria-label="Aumentar quantidade">+</button>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
             `;
@@ -1467,9 +1471,9 @@
         dom.localDeliveryFeedback.classList.remove("hidden");
         let msg = `🛵 <strong>${escapeHTML(calc.motivo)}</strong>`;
         if (!isCartEmpty && calc.freteGratis && calc.freteGratisAcima !== null && calc.subtotal >= calc.freteGratisAcima) {
-          msg += `<br><span class="free-shipping-tag">🎉 Você ganhou frete grátis neste pedido!</span>`;
+          msg = `<span class="free-shipping-tag">🎉 Frete grátis liberado neste pedido!</span> (${escapeHTML(calc.prazoTexto)})`;
         } else if (!isCartEmpty && calc.faltaFreteGratis > 0) {
-          msg += `<br><span class="free-shipping-hint">Faltam ${formatBRL(calc.faltaFreteGratis)} para ganhar frete grátis!</span>`;
+          msg = `🛵 <strong>${escapeHTML(calc.motivo)}</strong> • <span class="free-shipping-hint">Faltam ${formatBRL(calc.faltaFreteGratis)} p/ frete grátis</span>`;
         }
         dom.localDeliveryFeedback.innerHTML = msg;
       }
