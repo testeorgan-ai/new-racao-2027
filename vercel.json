@@ -90,7 +90,7 @@
       ]
     },
     {
-      "source": "/api/(create-order|create-payment|keep-alive|webhook-mp|superadmin|saas-checkout|webhook-saas-mp|validate-coupon|push-subscribe|recompra-cron)",
+      "source": "/api/(create-order|create-payment|keep-alive|webhook-mp|superadmin|saas-checkout|webhook-saas-mp|validate-coupon|push-subscribe|recompra-cron|store-security)",
       "headers": [
         {
           "key": "Cache-Control",

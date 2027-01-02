@@ -369,6 +369,10 @@
                 <span>Permite Taxa por Bairro</span>
               </label>
               <label class="checkbox-row">
+                <input type="checkbox" name="permite_funcionarios" ${p.permite_funcionarios ? "checked" : ""} />
+                <span>Permite Funcionários &amp; Caixa/Turno</span>
+              </label>
+              <label class="checkbox-row">
                 <input type="checkbox" name="destaque" ${p.destaque ? "checked" : ""} />
                 <span>Plano Recomendado</span>
               </label>
@@ -749,6 +753,7 @@
           permite_recompra_notif: form.querySelector('[name="permite_recompra_notif"]')?.checked,
           suporte_24h_prioritario: form.querySelector('[name="suporte_24h_prioritario"]')?.checked,
           permite_taxa_bairros: form.querySelector('[name="permite_taxa_bairros"]')?.checked,
+          permite_funcionarios: form.querySelector('[name="permite_funcionarios"]')?.checked,
           destaque: form.querySelector('[name="destaque"]')?.checked,
           ativo: form.querySelector('[name="ativo"]')?.checked
         });

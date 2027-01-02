@@ -30,7 +30,8 @@
         "Produtos ilimitados",
         "Domínio próprio (sualoja.com.br)",
         "Pagamento online via Mercado Pago (cartão; Pix conforme conta do lojista)",
-        "Taxa de entrega configurável e cupons"
+        "Taxa de entrega configurável e cupons",
+        "Login de funcionários + Fechamento de turno/caixa"
       ]
     },
     {

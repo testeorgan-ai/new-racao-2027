@@ -2084,3 +2084,133 @@
   border-radius: var(--radius-sm);
   white-space: nowrap;
 }
+
+/* CREDENCIAIS WRITE-ONLY, CAIXA / TURNO E EQUIPE */
+.role-badge {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.credentials-lock-note {
+  background: var(--color-warning-soft);
+  border: 1px solid var(--color-warning-border);
+  color: var(--color-warning-light);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.form-group label.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 0;
+  cursor: pointer;
+}
+
+.form-group label.checkbox-row input[type="checkbox"] {
+  width: auto;
+  flex-shrink: 0;
+}
+
+.caixa-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.caixa-kpi-card {
+  background: var(--bg-surface-subtle);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.caixa-kpi-card span {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.caixa-kpi-card strong {
+  font-family: var(--font-heading);
+  font-size: 1.12rem;
+  color: var(--text-main);
+}
+
+.caixa-kpi-card.is-highlight {
+  background: var(--color-primary-soft);
+  border-color: var(--color-primary-border);
+}
+
+.caixa-kpi-card.is-highlight strong {
+  color: var(--color-primary);
+}
+
+.caixa-diff-badge {
+  margin-top: 6px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  background: var(--bg-surface-subtle);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-xs);
+  padding: 4px 8px;
+}
+
+.caixa-diff-badge.is-ok {
+  color: var(--color-success-light);
+  background: var(--color-success-soft);
+  border-color: var(--color-success-border);
+}
+
+.caixa-diff-badge.is-negative {
+  color: var(--color-danger-light);
+  background: var(--color-danger-soft);
+  border-color: var(--color-danger-border);
+}
+
+.caixa-diff-badge.is-positive {
+  color: var(--color-warning-light);
+  background: var(--color-warning-soft);
+  border-color: var(--color-warning-border);
+}
+
+.caixa-shift-card,
+.member-card {
+  background: var(--bg-surface-subtle);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.caixa-shift-head,
+.member-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.caixa-shift-meta,
+.member-card-meta {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+.member-card-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}

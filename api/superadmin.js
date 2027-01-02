@@ -586,6 +586,7 @@ async function handleUpdatePlan({ supabaseUrl, serviceKey }, body) {
     permite_recompra_notif: Boolean(body.permite_recompra_notif),
     suporte_24h_prioritario: Boolean(body.suporte_24h_prioritario),
     permite_taxa_bairros: Boolean(body.permite_taxa_bairros),
+    permite_funcionarios: Boolean(body.permite_funcionarios),
     destaque: Boolean(body.destaque),
     ativo: Boolean(body.ativo)
   };
@@ -600,9 +601,10 @@ async function handleUpdatePlan({ supabaseUrl, serviceKey }, body) {
   );
   if (!res.ok) {
     const errTxt = await res.text().catch(() => "");
-    if (/permite_taxa_bairros|PGRST204|42703/i.test(errTxt)) {
+    if (/permite_taxa_bairros|permite_funcionarios|PGRST204|42703/i.test(errTxt)) {
       const legacyPayload = { ...payload };
-      delete legacyPayload.permite_taxa_bairros;
+      if (/permite_taxa_bairros/i.test(errTxt)) delete legacyPayload.permite_taxa_bairros;
+      if (/permite_funcionarios/i.test(errTxt)) delete legacyPayload.permite_funcionarios;
       res = await fetch(
         `${supabaseUrl}/rest/v1/planos_saas?codigo=eq.${encodeURIComponent(codigo)}`,
         {

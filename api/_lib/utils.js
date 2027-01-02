@@ -253,6 +253,7 @@ async function getPlanFeaturesServer(planoCodigo) {
     permite_mp_online: isProOrAbove,
     permite_cupons: isProOrAbove,
     permite_taxa_bairros: isProOrAbove,
+    permite_funcionarios: isProOrAbove,
     permite_ntfy: isEnterprise,
     permite_recompra_notif: isEnterprise,
     suporte_24h_prioritario: isEnterprise
@@ -263,12 +264,21 @@ async function getPlanFeaturesServer(planoCodigo) {
 
   try {
     let res = await fetch(
-      `${supabaseUrl}/rest/v1/planos_saas?codigo=eq.${encodeURIComponent(code)}&select=permite_dominio_proprio,permite_mp_online,permite_ntfy,permite_cupons,permite_recompra_notif,suporte_24h_prioritario,permite_taxa_bairros&limit=1`,
+      `${supabaseUrl}/rest/v1/planos_saas?codigo=eq.${encodeURIComponent(code)}&select=permite_dominio_proprio,permite_mp_online,permite_ntfy,permite_cupons,permite_recompra_notif,suporte_24h_prioritario,permite_taxa_bairros,permite_funcionarios&limit=1`,
       {
         method: "GET",
         headers: buildSupabaseHeaders(serviceKey, false)
       }
     );
+    if (!res.ok) {
+      res = await fetch(
+        `${supabaseUrl}/rest/v1/planos_saas?codigo=eq.${encodeURIComponent(code)}&select=permite_dominio_proprio,permite_mp_online,permite_ntfy,permite_cupons,permite_recompra_notif,suporte_24h_prioritario,permite_taxa_bairros&limit=1`,
+        {
+          method: "GET",
+          headers: buildSupabaseHeaders(serviceKey, false)
+        }
+      );
+    }
     if (!res.ok) {
       res = await fetch(
         `${supabaseUrl}/rest/v1/planos_saas?codigo=eq.${encodeURIComponent(code)}&select=permite_dominio_proprio,permite_mp_online,permite_ntfy,permite_cupons,permite_recompra_notif,suporte_24h_prioritario&limit=1`,
@@ -289,6 +299,8 @@ async function getPlanFeaturesServer(planoCodigo) {
       permite_cupons: Boolean(row.permite_cupons),
       permite_taxa_bairros:
         row.permite_taxa_bairros !== undefined ? Boolean(row.permite_taxa_bairros) : isProOrAbove,
+      permite_funcionarios:
+        row.permite_funcionarios !== undefined ? Boolean(row.permite_funcionarios) : isProOrAbove,
       permite_ntfy: Boolean(row.permite_ntfy),
       permite_recompra_notif: Boolean(row.permite_recompra_notif),
       suporte_24h_prioritario: Boolean(row.suporte_24h_prioritario)
@@ -589,6 +601,37 @@ async function sendTenantNtfyPush({ loja, pedido, statusOverride }) {
   }
 }
 
+async function sendCustomTenantNtfy({
+  loja,
+  title,
+  message,
+  tags = "shield",
+  priority = "high"
+}) {
+  if (loja?.plan_features && loja.plan_features.permite_ntfy === false) {
+    return { sent: false, reason: "plan_disallows_ntfy" };
+  }
+
+  const topic = cleanEnv(loja?.ntfy_topic);
+  if (!topic) return { sent: false, reason: "no_topic" };
+
+  try {
+    const res = await fetch(`https://ntfy.sh/${encodeURIComponent(topic)}`, {
+      method: "POST",
+      headers: {
+        Title: String(title || "Alerta da Loja").slice(0, 120),
+        Priority: priority,
+        Tags: tags
+      },
+      body: String(message || "")
+    });
+    return { sent: res.ok, status: res.status };
+  } catch (err) {
+    console.warn("Falha ao enviar alerta customizado ntfy:", err.message);
+    return { sent: false, error: err.message };
+  }
+}
+
 /**
  * Marca o pedido como pago (apenas uma vez, evitando baixa dupla de estoque),
  * desconta estoque dos produtos e dispara notificação no ntfy da loja.
@@ -864,6 +907,7 @@ module.exports = {
   decrementTenantProductsStock,
   buildTenantNtfyPayload,
   sendTenantNtfyPush,
+  sendCustomTenantNtfy,
   markTenantOrderPaidAndDecrementStock,
   verifyMpWebhookSignature,
   activateSaasInvoiceAndExtendStore,

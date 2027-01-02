@@ -133,7 +133,10 @@
         <div class="admin-brand">
           <span>🐾</span>
           <div>
-            <strong id="adminActiveStoreName">Carregando loja...</strong>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <strong id="adminActiveStoreName">Carregando loja...</strong>
+              <span id="adminRoleBadge" class="badge role-badge hidden"></span>
+            </div>
             <small id="adminUserEmail"></small>
           </div>
         </div>
@@ -176,17 +179,19 @@
 
       <!-- ABAS DE NAVEGAÇÃO -->
       <div class="admin-tabs">
-        <button type="button" class="admin-tab-btn active" data-tab="produtos">📦 Produtos &amp; Pesos</button>
+        <button type="button" id="btnTabProdutos" class="admin-tab-btn active" data-tab="produtos">📦 Produtos &amp; Pesos</button>
         <button type="button" id="btnTabDashboard" class="admin-tab-btn" data-tab="dashboard">📊 Dashboard</button>
-        <button type="button" class="admin-tab-btn" data-tab="categorias">🏷️ Categorias</button>
-        <button type="button" class="admin-tab-btn" data-tab="pedidos">
+        <button type="button" id="btnTabCategorias" class="admin-tab-btn" data-tab="categorias">🏷️ Categorias</button>
+        <button type="button" id="btnTabPedidos" class="admin-tab-btn" data-tab="pedidos">
           🧾 Pedidos <span id="adminOrdersAlertBadge" class="admin-alert-badge hidden">0</span>
         </button>
-        <button type="button" class="admin-tab-btn" data-tab="bairros">🛵 Bairros &amp; Taxas</button>
-        <button type="button" class="admin-tab-btn" data-tab="cupons">🎟️ Cupons</button>
-        <button type="button" class="admin-tab-btn" data-tab="recompra">🔔 Recompra</button>
-        <button type="button" class="admin-tab-btn" data-tab="lojaConfig">⚙️ Minha Loja &amp; Mercado Pago</button>
-        <button type="button" class="admin-tab-btn" data-tab="assinatura">💳 Meu Plano &amp; Assinatura</button>
+        <button type="button" id="btnTabCaixa" class="admin-tab-btn" data-tab="caixa">💰 Caixa / Turno</button>
+        <button type="button" id="btnTabBairros" class="admin-tab-btn" data-tab="bairros">🛵 Bairros &amp; Taxas</button>
+        <button type="button" id="btnTabCupons" class="admin-tab-btn" data-tab="cupons">🎟️ Cupons</button>
+        <button type="button" id="btnTabRecompra" class="admin-tab-btn" data-tab="recompra">🔔 Recompra</button>
+        <button type="button" id="btnTabEquipe" class="admin-tab-btn" data-tab="equipe">👥 Equipe</button>
+        <button type="button" id="btnTabLojaConfig" class="admin-tab-btn" data-tab="lojaConfig">⚙️ Minha Loja &amp; Mercado Pago</button>
+        <button type="button" id="btnTabAssinatura" class="admin-tab-btn" data-tab="assinatura">💳 Meu Plano &amp; Assinatura</button>
       </div>
 
       <!-- ABA DASHBOARD FINANCEIRO & CALENDÁRIO -->
@@ -531,9 +536,9 @@
 
       <!-- ABA 4: MINHA LOJA, ENTREGA MOTOBOY & MERCADO PAGO -->
       <section id="tabLojaConfig" class="admin-tab-content hidden">
-        <form id="lojaSettingsForm" class="settings-panels-stack">
-          <!-- COLUNA 1: IDENTIDADE, CORES E ENTREGA -->
-          <div class="admin-panel">
+        <div class="settings-panels-stack">
+          <!-- COLUNA 1: IDENTIDADE, CORES, ENTREGA E PAGAMENTO NA ENTREGA -->
+          <form id="lojaSettingsForm" class="admin-panel">
             <h2>Identidade &amp; Entrega Local</h2>
             <div class="checkout-form" style="margin-top:14px;">
               <div class="form-grid-2">
@@ -670,25 +675,29 @@
                 <label for="cfgMensagemFechado">Mensagem quando a loja estiver fechada</label>
                 <textarea id="cfgMensagemFechado" rows="2"></textarea>
               </div>
-            </div>
-          </div>
 
-          <!-- COLUNA 2: PAGAMENTOS (MERCADO PAGO DO LOJISTA + NA ENTREGA) & NTFY -->
-          <div class="admin-panel">
-            <h2>Recebimento &amp; Credenciais</h2>
-            <p class="results-subtitle" style="margin-bottom:14px;">
-              Cada lojista informa as próprias credenciais do Mercado Pago para receber os pagamentos diretamente em sua conta.
-            </p>
-
-            <div class="checkout-form">
               <label class="checkbox-row checkbox-card-row">
                 <input type="checkbox" id="cfgAceitaEntregaPag" checked />
                 <span>Aceitar Pagamento na Entrega (Dinheiro com troco / Maquininha do Motoboy)</span>
               </label>
 
+              <button type="submit" id="btnSaveLojaSettings" class="btn btn-primary btn-full">
+                💾 Salvar Configurações da Loja
+              </button>
+            </div>
+          </form>
+
+          <!-- COLUNA 2: CREDENCIAIS WRITE-ONLY PROTEGIDAS POR SENHA DO PROPRIETÁRIO -->
+          <form id="lojaCredentialsForm" class="admin-panel">
+            <h2>🔐 Credenciais &amp; Alertas (Protegido)</h2>
+            <div class="credentials-lock-note">
+              Por segurança, os tokens secretos <strong>nunca são exibidos</strong> após salvos e <strong>não são apagados</strong> ao salvar as configurações gerais. Para alterar ou remover qualquer chave, confirme a senha da sua conta de proprietário.
+            </div>
+
+            <div class="checkout-form" style="margin-top:14px;">
               <div class="form-group">
                 <label for="cfgMpPublicKey">Mercado Pago Public Key (Chave Pública)</label>
-                <input type="text" id="cfgMpPublicKey" placeholder="APP_USR-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
+                <input type="text" id="cfgMpPublicKey" placeholder="APP_USR-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" autocomplete="off" />
                 <small id="mpPlanHint" style="color:var(--text-muted);font-size:0.75rem;">
                   Usada no navegador para carregar o Checkout Bricks da sua loja.
                 </small>
@@ -696,37 +705,47 @@
 
               <div class="form-group">
                 <label for="cfgMpAccessToken">
-                  Mercado Pago Access Token (Token Privado)
+                  Mercado Pago Access Token (Novo Token — write-only)
                   <span id="cfgTokenStatusBadge" class="badge badge-pendente" style="margin-left:6px;">Não configurado</span>
                 </label>
-                <div class="secret-input-row">
-                  <input type="password" id="cfgMpAccessToken" placeholder="APP_USR-0000000000000000-..." autocomplete="new-password" />
-                  <button type="button" id="btnToggleTokenVis" class="btn btn-ghost btn-sm">Mostrar</button>
-                </div>
-                <small style="color:var(--text-muted);font-size:0.75rem;">
-                  Protegido no banco (nunca enviado para a vitrine pública). Lido apenas pela API da Vercel.
-                </small>
+                <input type="password" id="cfgMpAccessToken" placeholder="Deixe em branco para manter o token atual" autocomplete="new-password" />
+                <label class="checkbox-row" style="margin-top:6px;font-size:0.78rem;color:var(--text-muted);">
+                  <input type="checkbox" id="chkClearMpToken" />
+                  <span>Remover o Access Token atual ao salvar</span>
+                </label>
               </div>
 
               <div class="form-group">
-                <label for="cfgMpWebhookSecret">Mercado Pago Webhook Secret (Assinatura x-signature — Opcional)</label>
-                <input type="password" id="cfgMpWebhookSecret" placeholder="Assinatura secreta do webhook" autocomplete="new-password" />
+                <label for="cfgMpWebhookSecret">
+                  Mercado Pago Webhook Secret (Assinatura x-signature — Opcional)
+                  <span id="cfgWebhookStatusBadge" class="badge badge-pendente" style="margin-left:6px;">Opcional</span>
+                </label>
+                <input type="password" id="cfgMpWebhookSecret" placeholder="Deixe em branco para manter o secret atual" autocomplete="new-password" />
+                <label class="checkbox-row" style="margin-top:6px;font-size:0.78rem;color:var(--text-muted);">
+                  <input type="checkbox" id="chkClearMpWebhook" />
+                  <span>Remover o Webhook Secret atual ao salvar</span>
+                </label>
               </div>
 
               <div class="form-group">
-                <label for="cfgNtfyTopic">Tópico ntfy (Notificações Push no Celular — Opcional)</label>
-                <input type="text" id="cfgNtfyTopic" placeholder="Ex: pedidos-racoes-silva-9821" />
+                <label for="cfgNtfyTopic">Tópico ntfy (Notificações Push no Celular — Enterprise)</label>
+                <input type="text" id="cfgNtfyTopic" placeholder="Ex: pedidos-racoes-silva-9821" autocomplete="off" />
                 <small id="ntfyPlanHint" style="color:var(--text-muted);font-size:0.75rem;">
-                  Instale o app ntfy no celular e assine este tópico para receber alertas de novos pedidos em tempo real.
+                  Instale o app ntfy no celular e assine este tópico para receber alertas de pedidos, fechamentos de turno e alterações de segurança.
                 </small>
               </div>
 
-              <button type="submit" id="btnSaveLojaSettings" class="btn btn-primary btn-full">
-                💾 Salvar Configurações da Loja
+              <div class="form-group">
+                <label for="cfgCredOwnerPassword">Senha atual do proprietário *</label>
+                <input type="password" id="cfgCredOwnerPassword" required placeholder="Digite sua senha de login para confirmar" autocomplete="current-password" />
+              </div>
+
+              <button type="submit" id="btnSaveCredentials" class="btn btn-primary btn-full">
+                🔐 Salvar Credenciais com Senha
               </button>
             </div>
-          </div>
-        </form>
+          </form>
+        </div>
       </section>
 
       <!-- ABA 5: MEU PLANO & ASSINATURA SAAS -->
@@ -908,6 +927,146 @@
             <button type="button" id="btnRefreshRecompra" class="btn btn-outline btn-sm">↻ Atualizar</button>
           </div>
           <div id="adminRecompraList" class="admin-list"></div>
+        </div>
+      </section>
+
+      <!-- ABA 8: CAIXA / FECHAMENTO DE TURNO (PRO E ENTERPRISE) -->
+      <section id="tabCaixa" class="admin-tab-content hidden">
+        <div id="caixaLockedBox" class="plan-lock-panel hidden">
+          <h3>🔒 Fechamento de Turno e Caixa disponíveis a partir do Plano Pro</h3>
+          <p style="font-size:0.88rem;margin-bottom:12px;">
+            Feche o turno com conferência de gaveta e maquininha, gere comprovante térmico 80mm imutável e dê acesso individual aos seus funcionários sem expor suas chaves do Mercado Pago.
+          </p>
+          <button type="button" class="btn btn-primary btn-sm" data-jump-plans="1">Fazer Upgrade para Pro →</button>
+        </div>
+
+        <div id="caixaContentWrap">
+          <div class="admin-panel" style="margin-bottom:20px;">
+            <div class="panel-header-row">
+              <div>
+                <h2>💰 Caixa do Turno Atual</h2>
+                <p class="results-subtitle" style="margin:0;">
+                  Período aberto desde <strong id="caixaShiftSinceLabel">--</strong> • Operador: <strong id="caixaOperatorLabel">--</strong>
+                </p>
+              </div>
+              <button type="button" id="btnRefreshCaixa" class="btn btn-outline btn-sm">↻ Atualizar Turno</button>
+            </div>
+
+            <div class="caixa-kpi-grid">
+              <div class="caixa-kpi-card">
+                <span>Dinheiro (Sistema)</span>
+                <strong id="caixaSysDinheiro">R$ 0,00</strong>
+              </div>
+              <div class="caixa-kpi-card">
+                <span>Maquininha (Sistema)</span>
+                <strong id="caixaSysCartao">R$ 0,00</strong>
+              </div>
+              <div class="caixa-kpi-card">
+                <span>Mercado Pago Online</span>
+                <strong id="caixaSysMp">R$ 0,00</strong>
+              </div>
+              <div class="caixa-kpi-card">
+                <span>Taxas de Motoboy</span>
+                <strong id="caixaSysTaxas">R$ 0,00</strong>
+              </div>
+              <div class="caixa-kpi-card is-highlight">
+                <span>Total do Turno</span>
+                <strong id="caixaSysTotal">R$ 0,00</strong>
+              </div>
+              <div class="caixa-kpi-card">
+                <span>Pedidos (Válidos / Canc.)</span>
+                <strong id="caixaSysQtd">0 / 0</strong>
+              </div>
+            </div>
+
+            <form id="closeShiftForm" class="checkout-form" style="margin-top:18px;">
+              <div class="form-grid-2">
+                <div class="form-group">
+                  <label for="caixaDinheiroInformado">Dinheiro contado na gaveta (R$) *</label>
+                  <input type="number" id="caixaDinheiroInformado" step="0.01" min="0" required placeholder="0,00" />
+                  <div id="caixaDiffDinheiro" class="caixa-diff-badge">Aguardando contagem</div>
+                </div>
+                <div class="form-group">
+                  <label for="caixaCartaoInformado">Total da maquininha / cartão na entrega (R$) *</label>
+                  <input type="number" id="caixaCartaoInformado" step="0.01" min="0" required placeholder="0,00" />
+                  <div id="caixaDiffCartao" class="caixa-diff-badge">Aguardando contagem</div>
+                </div>
+              </div>
+              <div class="form-group">
+                <label for="caixaObservacoes">Observações do Turno (opcional)</label>
+                <textarea id="caixaObservacoes" rows="2" maxlength="500" placeholder="Ex: Sangria de R$ 100 feita pelo gerente, falta de moedas..."></textarea>
+              </div>
+              <button type="submit" id="btnCloseShift" class="btn btn-primary btn-full">
+                🔒 Fechar Turno &amp; Registrar Caixa
+              </button>
+            </form>
+          </div>
+
+          <div class="admin-panel">
+            <div class="panel-header-row">
+              <div>
+                <h2>Fechamentos Registrados</h2>
+                <p id="caixaHistorySubtitle" class="results-subtitle" style="margin:0;">Histórico de turnos fechados.</p>
+              </div>
+            </div>
+            <div id="caixaHistoryList" class="admin-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ABA 9: EQUIPE & FUNCIONÁRIOS (PRO E ENTERPRISE — APENAS DONO) -->
+      <section id="tabEquipe" class="admin-tab-content hidden">
+        <div id="equipeLockedBox" class="plan-lock-panel hidden">
+          <h3>🔒 Cadastro de Funcionários disponível a partir do Plano Pro</h3>
+          <p style="font-size:0.88rem;margin-bottom:12px;">
+            Crie logins individuais para operadores de caixa e gerentes sem compartilhar sua senha nem suas chaves do Mercado Pago. Desative ex-funcionários em 1 clique.
+          </p>
+          <button type="button" class="btn btn-primary btn-sm" data-jump-plans="1">Fazer Upgrade para Pro →</button>
+        </div>
+
+        <div id="equipeContentWrap" class="admin-grid">
+          <div class="admin-panel">
+            <h2>Novo Funcionário</h2>
+            <p class="results-subtitle" style="margin-bottom:14px;">
+              Funcionários acessam Pedidos e Caixa/Turno sem enxergar chaves de pagamento, assinatura ou faturamento histórico.
+            </p>
+            <form id="createMemberForm" class="checkout-form">
+              <div class="form-group">
+                <label for="memberNome">Nome Completo *</label>
+                <input type="text" id="memberNome" required placeholder="Ex: João da Silva" />
+              </div>
+              <div class="form-group">
+                <label for="memberEmail">E-mail de Login *</label>
+                <input type="email" id="memberEmail" required placeholder="joao@email.com" autocomplete="off" />
+              </div>
+              <div class="form-group">
+                <label for="memberPassword">Senha Inicial (mín. 6 caracteres) *</label>
+                <input type="password" id="memberPassword" required minlength="6" placeholder="Crie uma senha inicial" autocomplete="new-password" />
+              </div>
+              <div class="form-group">
+                <label for="memberPapel">Função *</label>
+                <select id="memberPapel">
+                  <option value="operador">Operador / Caixa (Pedidos + Fechamento de Turno)</option>
+                  <option value="gerente">Gerente (Pedidos + Caixa + Produtos &amp; Categorias)</option>
+                </select>
+              </div>
+              <label id="memberEditProdWrap" class="checkbox-row checkbox-card-row">
+                <input type="checkbox" id="memberPodeEditarProdutos" />
+                <span>Permitir ao operador pausar/editar produtos e estoque (sem excluir)</span>
+              </label>
+              <button type="submit" id="btnCreateMember" class="btn btn-primary btn-full">
+                + Cadastrar Funcionário
+              </button>
+            </form>
+          </div>
+
+          <div class="admin-panel">
+            <div class="panel-header-row">
+              <h2>Equipe da Loja (<span id="adminMembersCount">0</span>)</h2>
+              <button type="button" id="btnRefreshMembers" class="btn btn-outline btn-sm">↻ Atualizar</button>
+            </div>
+            <div id="adminMembersList" class="admin-list"></div>
+          </div>
         </div>
       </section>
     </main>

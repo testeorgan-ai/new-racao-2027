@@ -22,6 +22,11 @@
 
   const showToast = window.storeToast;
   const showConfirm = window.storeConfirm;
+  const showPrompt = window.storePrompt;
+
+  // Colunas seguras da tabela lojas (NUNCA seleciona mp_access_token nem mp_webhook_secret)
+  const LOJA_SAFE_COLUMNS =
+    "id,owner_id,slug,dominio_customizado,nome,slogan,whatsapp,instagram,endereco_texto,cidade,horario_funcionamento,logo_url,cor_primaria,cor_secundaria,taxa_entrega_fixa,pedido_minimo,frete_gratis_acima_de,tempo_estimado_entrega,aceita_retirada,aceita_pagamento_na_entrega,modo_taxa_entrega,mp_public_key,ntfy_topic,aberto,mensagem_fechado,ativo,plano,status_assinatura,assinatura_valida_ate,created_at,updated_at";
 
   // Estado da sessão e da loja do usuário autenticado
   let currentSession = null;
@@ -34,6 +39,10 @@
   let storeInvoices = [];
   let storeCoupons = [];
   let storeBairros = [];
+  let storeMembers = [];
+  let caixaHistory = [];
+  let caixaOrders = [];
+  let caixaShiftStartIso = "";
   let editorVariations = [];
   let isRegisterMode = false;
   let isPasswordRecoveryMode = false;
@@ -82,6 +91,7 @@
       "btnOnboardingLogout",
       "adminDashboard",
       "adminActiveStoreName",
+      "adminRoleBadge",
       "adminUserEmail",
       "storeSwitcherWrap",
       "adminStoreSwitcher",
@@ -98,7 +108,17 @@
       "storePublicUrlPreview",
       "btnCopyStoreUrl",
       "tabAssinatura",
+      "btnTabProdutos",
       "btnTabDashboard",
+      "btnTabCategorias",
+      "btnTabPedidos",
+      "btnTabCaixa",
+      "btnTabBairros",
+      "btnTabCupons",
+      "btnTabRecompra",
+      "btnTabEquipe",
+      "btnTabLojaConfig",
+      "btnTabAssinatura",
       "tabDashboard",
       "btnRefreshDashboard",
       "btnDashExportCsv",
@@ -236,13 +256,51 @@
       "cfgAceitaRetirada",
       "cfgMensagemFechado",
       "cfgAceitaEntregaPag",
+      "lojaCredentialsForm",
       "cfgMpPublicKey",
       "cfgMpAccessToken",
       "cfgTokenStatusBadge",
-      "btnToggleTokenVis",
+      "chkClearMpToken",
       "cfgMpWebhookSecret",
+      "cfgWebhookStatusBadge",
+      "chkClearMpWebhook",
       "cfgNtfyTopic",
-      "btnSaveLojaSettings"
+      "cfgCredOwnerPassword",
+      "btnSaveCredentials",
+      "btnSaveLojaSettings",
+      "caixaLockedBox",
+      "caixaContentWrap",
+      "caixaShiftSinceLabel",
+      "caixaOperatorLabel",
+      "btnRefreshCaixa",
+      "caixaSysDinheiro",
+      "caixaSysCartao",
+      "caixaSysMp",
+      "caixaSysTaxas",
+      "caixaSysTotal",
+      "caixaSysQtd",
+      "closeShiftForm",
+      "caixaDinheiroInformado",
+      "caixaCartaoInformado",
+      "caixaDiffDinheiro",
+      "caixaDiffCartao",
+      "caixaObservacoes",
+      "btnCloseShift",
+      "caixaHistorySubtitle",
+      "caixaHistoryList",
+      "equipeLockedBox",
+      "equipeContentWrap",
+      "createMemberForm",
+      "memberNome",
+      "memberEmail",
+      "memberPassword",
+      "memberPapel",
+      "memberEditProdWrap",
+      "memberPodeEditarProdutos",
+      "btnCreateMember",
+      "adminMembersCount",
+      "btnRefreshMembers",
+      "adminMembersList"
     ];
     for (const id of ids) {
       dom[id] = document.getElementById(id);
@@ -451,6 +509,135 @@
     showAuthScreen();
   }
 
+  // --------------------------------------------------------------------------
+  // PERFIS DE ACESSO (RBAC: owner | gerente | operador)
+  // --------------------------------------------------------------------------
+
+  function getCurrentRole() {
+    if (!currentLoja) return "owner";
+    if (currentLoja.owner_id && currentSession?.user?.id) {
+      if (String(currentLoja.owner_id) === String(currentSession.user.id)) return "owner";
+    }
+    const papel = String(currentLoja.meu_papel || "owner").trim().toLowerCase();
+    return papel === "operador" || papel === "gerente" ? papel : "owner";
+  }
+
+  function isStoreOwner() {
+    return getCurrentRole() === "owner";
+  }
+
+  function isStoreGerente() {
+    return getCurrentRole() === "gerente";
+  }
+
+  function canEditStoreProducts() {
+    if (isStoreOwner() || isStoreGerente()) return true;
+    return Boolean(currentLoja?.pode_editar_produtos);
+  }
+
+  function getCurrentOperatorName() {
+    const memberName = String(currentLoja?.meu_nome_membro || "").trim();
+    if (memberName) return memberName;
+    const email = String(currentSession?.user?.email || "").trim();
+    return isStoreOwner() ? `Proprietário (${email || "dono"})` : email || "Operador";
+  }
+
+  function getAllowedTabsForRole() {
+    if (isStoreOwner()) {
+      return [
+        "produtos",
+        "dashboard",
+        "categorias",
+        "pedidos",
+        "caixa",
+        "bairros",
+        "cupons",
+        "recompra",
+        "equipe",
+        "lojaConfig",
+        "assinatura"
+      ];
+    }
+    if (isStoreGerente()) {
+      return ["pedidos", "caixa", "produtos", "categorias"];
+    }
+    const tabs = ["pedidos", "caixa"];
+    if (canEditStoreProducts()) tabs.push("produtos");
+    return tabs;
+  }
+
+  function applyRoleRestrictionsUI() {
+    const owner = isStoreOwner();
+    const role = getCurrentRole();
+    const allowed = getAllowedTabsForRole();
+
+    if (dom.adminRoleBadge) {
+      if (owner) {
+        dom.adminRoleBadge.classList.add("hidden");
+      } else {
+        dom.adminRoleBadge.textContent = role === "gerente" ? "Gerente" : "Operador / Caixa";
+        dom.adminRoleBadge.className = `badge role-badge ${role === "gerente" ? "badge-aguardando_preparo" : "badge-pago"}`;
+      }
+    }
+
+    const tabBtnMap = {
+      produtos: dom.btnTabProdutos,
+      dashboard: dom.btnTabDashboard,
+      categorias: dom.btnTabCategorias,
+      pedidos: dom.btnTabPedidos,
+      caixa: dom.btnTabCaixa,
+      bairros: dom.btnTabBairros,
+      cupons: dom.btnTabCupons,
+      recompra: dom.btnTabRecompra,
+      equipe: dom.btnTabEquipe,
+      lojaConfig: dom.btnTabLojaConfig,
+      assinatura: dom.btnTabAssinatura
+    };
+    Object.entries(tabBtnMap).forEach(([tabName, btn]) => {
+      btn?.classList.toggle("hidden", !allowed.includes(tabName));
+    });
+
+    if (dom.btnStoreOpenToggle) {
+      dom.btnStoreOpenToggle.disabled = !owner;
+      dom.btnStoreOpenToggle.title = owner ? "" : "Apenas o proprietário altera o status da loja";
+    }
+    if (!owner) {
+      dom.subscriptionAlertBanner?.classList.add("hidden");
+      dom.btnSaasSupport?.classList.add("hidden");
+    }
+    if (dom.btnSeedPetCategories) {
+      dom.btnSeedPetCategories.classList.toggle("hidden", !owner && !isStoreGerente());
+    }
+  }
+
+  function mergeLojaPreservingMeta(updatedRow, prevLoja) {
+    return {
+      ...(prevLoja || {}),
+      ...updatedRow,
+      mp_token_configurado:
+        updatedRow.mp_token_configurado !== undefined
+          ? Boolean(updatedRow.mp_token_configurado)
+          : Boolean(prevLoja?.mp_token_configurado),
+      mp_token_final:
+        updatedRow.mp_token_final !== undefined
+          ? String(updatedRow.mp_token_final || "")
+          : String(prevLoja?.mp_token_final || ""),
+      mp_webhook_configurado:
+        updatedRow.mp_webhook_configurado !== undefined
+          ? Boolean(updatedRow.mp_webhook_configurado)
+          : Boolean(prevLoja?.mp_webhook_configurado),
+      meu_papel: updatedRow.meu_papel || prevLoja?.meu_papel || "owner",
+      pode_editar_produtos:
+        updatedRow.pode_editar_produtos !== undefined
+          ? Boolean(updatedRow.pode_editar_produtos)
+          : prevLoja?.pode_editar_produtos !== false,
+      meu_nome_membro:
+        updatedRow.meu_nome_membro !== undefined
+          ? String(updatedRow.meu_nome_membro || "")
+          : String(prevLoja?.meu_nome_membro || "")
+    };
+  }
+
   async function loadOwnerStoresAndEnter() {
     const client = window.supabaseClient;
     if (!client || !currentSession?.user) {
@@ -458,18 +645,36 @@
       return;
     }
 
-    const { data, error } = await client
-      .from("lojas")
+    let data = null;
+    let error = null;
+
+    const painelRes = await client
+      .from("lojas_painel")
       .select("*")
-      .eq("owner_id", currentSession.user.id)
       .order("created_at", { ascending: true });
+
+    if (!painelRes.error) {
+      data = painelRes.data;
+    } else if (/lojas_painel|PGRST205|42P01|does not exist/i.test(painelRes.error.message || "")) {
+      const legacyRes = await client
+        .from("lojas")
+        .select(LOJA_SAFE_COLUMNS)
+        .eq("owner_id", currentSession.user.id)
+        .order("created_at", { ascending: true });
+      data = legacyRes.data;
+      error = legacyRes.error;
+    } else {
+      error = painelRes.error;
+    }
 
     if (error) {
       showToast("Erro ao buscar sua loja", error.message, "error");
       return;
     }
 
-    ownerLojas = Array.isArray(data) ? data : [];
+    ownerLojas = Array.isArray(data)
+      ? data.map((row) => mergeLojaPreservingMeta(row, null))
+      : [];
     if (ownerLojas.length === 0) {
       showOnboardingScreen();
       return;
@@ -507,6 +712,7 @@
         .join("");
     }
 
+    applyRoleRestrictionsUI();
     updateStoreOpenSwitchUI();
     populateLojaSettingsForm();
     resetProductForm();
@@ -523,8 +729,25 @@
 
     knownOrderIds.clear();
     ordersInitialLoaded = false;
-    await Promise.all([loadCategories(), loadProducts(), loadOrders(), loadSubscriptionData()]);
-    await Promise.all([loadCoupons(), loadBairros(), loadDashboardOrders({ silent: true })]);
+
+    const owner = isStoreOwner();
+    await Promise.all([
+      loadCategories(),
+      loadProducts(),
+      loadOrders(),
+      loadSubscriptionData()
+    ]);
+
+    const secondaryLoads = [loadCaixaData()];
+    if (owner) {
+      secondaryLoads.push(
+        loadCoupons(),
+        loadBairros(),
+        loadDashboardOrders({ silent: true }),
+        loadStaffMembers()
+      );
+    }
+    await Promise.all(secondaryLoads);
 
     let hasMpReturn = false;
     try {
@@ -533,7 +756,12 @@
     } catch (_) {}
 
     if (!pendingOnboardingRedirect && !hasMpReturn) {
-      switchAdminTab(hasProOrEnterprisePlan() ? "dashboard" : "produtos");
+      const defaultTab = !owner
+        ? "pedidos"
+        : hasProOrEnterprisePlan()
+          ? "dashboard"
+          : "produtos";
+      switchAdminTab(defaultTab);
     }
 
     startOrdersAutoPolling();
@@ -570,7 +798,7 @@
           taxa_entrega_fixa: taxa,
           pedido_minimo: pedidoMinimo
         })
-        .select("*")
+        .select(LOJA_SAFE_COLUMNS)
         .single();
 
       if (error) throw error;
@@ -637,12 +865,13 @@
         .update({ aberto: nextOpen })
         .eq("id", currentLoja.id)
         .eq("owner_id", currentSession.user.id)
-        .select("*")
+        .select(LOJA_SAFE_COLUMNS)
         .single();
 
       if (error) throw error;
-      currentLoja = data;
-      ownerLojas = ownerLojas.map((l) => (l.id === data.id ? data : l));
+      const merged = mergeLojaPreservingMeta(data, currentLoja);
+      currentLoja = merged;
+      ownerLojas = ownerLojas.map((l) => (l.id === merged.id ? merged : l));
       updateStoreOpenSwitchUI();
       showToast(
         nextOpen ? "Loja aberta!" : "Loja fechada!",
@@ -774,7 +1003,7 @@
             <h4>${escapeHTML(c.nome)}</h4>
             <span>Ordem: ${c.ordem} • Slug: ${escapeHTML(c.slug)}</span>
           </div>
-          <button type="button" class="btn btn-danger btn-sm" data-del-cat="${escapeHTML(c.id)}">Excluir</button>
+          ${isStoreOwner() ? `<button type="button" class="btn btn-danger btn-sm" data-del-cat="${escapeHTML(c.id)}">Excluir</button>` : ""}
         </div>`
       )
       .join("");
@@ -1240,7 +1469,7 @@
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <button type="button" class="btn btn-outline btn-sm" data-edit-prod="${escapeHTML(p.id)}">Editar</button>
-              <button type="button" class="btn btn-danger btn-sm" data-del-prod="${escapeHTML(p.id)}">Excluir</button>
+              ${isStoreOwner() ? `<button type="button" class="btn btn-danger btn-sm" data-del-prod="${escapeHTML(p.id)}">Excluir</button>` : ""}
             </div>
           </div>`;
       })
@@ -1656,14 +1885,26 @@
     if (dom.cfgAceitaEntregaPag) dom.cfgAceitaEntregaPag.checked = l.aceita_pagamento_na_entrega !== false;
 
     if (dom.cfgMpPublicKey) dom.cfgMpPublicKey.value = l.mp_public_key || "";
-    if (dom.cfgMpAccessToken) dom.cfgMpAccessToken.value = l.mp_access_token || "";
-    if (dom.cfgMpWebhookSecret) dom.cfgMpWebhookSecret.value = l.mp_webhook_secret || "";
+    if (dom.cfgMpAccessToken) dom.cfgMpAccessToken.value = "";
+    if (dom.chkClearMpToken) dom.chkClearMpToken.checked = false;
+    if (dom.cfgMpWebhookSecret) dom.cfgMpWebhookSecret.value = "";
+    if (dom.chkClearMpWebhook) dom.chkClearMpWebhook.checked = false;
+    if (dom.cfgCredOwnerPassword) dom.cfgCredOwnerPassword.value = "";
     if (dom.cfgNtfyTopic) dom.cfgNtfyTopic.value = l.ntfy_topic || "";
 
     if (dom.cfgTokenStatusBadge) {
-      const configured = String(l.mp_access_token || "").trim().length > 10;
-      dom.cfgTokenStatusBadge.textContent = configured ? "Token Configurado" : "Não configurado";
+      const configured = Boolean(l.mp_token_configurado);
+      const tail = String(l.mp_token_final || "").trim();
+      dom.cfgTokenStatusBadge.textContent = configured
+        ? `Configurado${tail ? ` ••••${tail}` : ""}`
+        : "Não configurado";
       dom.cfgTokenStatusBadge.className = `badge ${configured ? "badge-pago" : "badge-pendente"}`;
+    }
+
+    if (dom.cfgWebhookStatusBadge) {
+      const whConfigured = Boolean(l.mp_webhook_configurado);
+      dom.cfgWebhookStatusBadge.textContent = whConfigured ? "Configurado" : "Opcional / não configurado";
+      dom.cfgWebhookStatusBadge.className = `badge ${whConfigured ? "badge-pago" : "badge-pendente"}`;
     }
   }
 
@@ -1767,11 +2008,7 @@
         frete_gratis_acima_de: freeThresholdRaw ? Math.max(0, Number(freeThresholdRaw)) : null,
         aceita_retirada: Boolean(dom.cfgAceitaRetirada?.checked),
         mensagem_fechado: String(dom.cfgMensagemFechado?.value || "").trim(),
-        aceita_pagamento_na_entrega: canMpOnline ? Boolean(dom.cfgAceitaEntregaPag?.checked) : true,
-        mp_public_key: canMpOnline ? String(dom.cfgMpPublicKey?.value || "").trim() : currentLoja.mp_public_key || "",
-        mp_access_token: canMpOnline ? String(dom.cfgMpAccessToken?.value || "").trim() : currentLoja.mp_access_token || "",
-        mp_webhook_secret: canMpOnline ? String(dom.cfgMpWebhookSecret?.value || "").trim() : currentLoja.mp_webhook_secret || "",
-        ntfy_topic: canNtfy ? String(dom.cfgNtfyTopic?.value || "").trim() : currentLoja.ntfy_topic || ""
+        aceita_pagamento_na_entrega: canMpOnline ? Boolean(dom.cfgAceitaEntregaPag?.checked) : true
       };
 
       let { data, error } = await client
@@ -1779,7 +2016,7 @@
         .update(payload)
         .eq("id", currentLoja.id)
         .eq("owner_id", currentSession.user.id)
-        .select("*")
+        .select(LOJA_SAFE_COLUMNS)
         .single();
 
       if (error && /horario_funcionamento|PGRST204|42703/i.test(error.message || "")) {
@@ -1790,7 +2027,7 @@
           .update(legacyPayload)
           .eq("id", currentLoja.id)
           .eq("owner_id", currentSession.user.id)
-          .select("*")
+          .select(LOJA_SAFE_COLUMNS)
           .single();
         data = retryRes.data;
         error = retryRes.error;
@@ -1798,13 +2035,87 @@
 
       if (error) throw error;
 
-      ownerLojas = ownerLojas.map((l) => (l.id === data.id ? data : l));
-      await selectActiveStore(data.id);
-      showToast("Configurações salvas!", "As regras e credenciais da sua loja foram atualizadas.", "success");
+      const merged = mergeLojaPreservingMeta(data, currentLoja);
+      ownerLojas = ownerLojas.map((l) => (l.id === merged.id ? merged : l));
+      currentLoja = merged;
+      populateLojaSettingsForm();
+      updateStoreOpenSwitchUI();
+      showToast("Configurações salvas!", "As informações gerais foram atualizadas sem alterar suas chaves.", "success");
     } catch (err) {
       showToast("Erro ao salvar configurações", err.message, "error");
     } finally {
       if (dom.btnSaveLojaSettings) dom.btnSaveLojaSettings.disabled = false;
+    }
+  }
+
+  async function callStoreSecurityApi(payload) {
+    if (!currentSession?.access_token) {
+      throw new Error("Sessão expirada. Faça login novamente.");
+    }
+    const res = await fetch("/api/store-security", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${currentSession.access_token}`
+      },
+      body: JSON.stringify({
+        lojaId: currentLoja?.id,
+        ...payload
+      })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || `Erro na operação (${res.status}).`);
+    }
+    return data;
+  }
+
+  async function handleSaveCredentials(e) {
+    e.preventDefault();
+    if (!currentLoja || !isStoreOwner()) return;
+
+    const currentPassword = String(dom.cfgCredOwnerPassword?.value || "");
+    if (!currentPassword) {
+      showToast("Senha obrigatória", "Digite sua senha atual para alterar as credenciais.", "warning");
+      return;
+    }
+
+    if (dom.btnSaveCredentials) dom.btnSaveCredentials.disabled = true;
+    try {
+      const result = await callStoreSecurityApi({
+        action: "update_credentials",
+        currentPassword,
+        mp_public_key: String(dom.cfgMpPublicKey?.value || "").trim(),
+        mp_access_token: String(dom.cfgMpAccessToken?.value || "").trim(),
+        clear_mp_access_token: Boolean(dom.chkClearMpToken?.checked),
+        mp_webhook_secret: String(dom.cfgMpWebhookSecret?.value || "").trim(),
+        clear_mp_webhook_secret: Boolean(dom.chkClearMpWebhook?.checked),
+        ntfy_topic: String(dom.cfgNtfyTopic?.value || "").trim()
+      });
+
+      const updated = mergeLojaPreservingMeta(
+        {
+          mp_public_key: result.mp_public_key,
+          mp_token_configurado: result.mp_token_configurado,
+          mp_token_final: result.mp_token_final,
+          mp_webhook_configurado: result.mp_webhook_configurado,
+          ntfy_topic: result.ntfy_topic
+        },
+        currentLoja
+      );
+      currentLoja = updated;
+      ownerLojas = ownerLojas.map((l) => (l.id === updated.id ? updated : l));
+      populateLojaSettingsForm();
+
+      const msg =
+        Array.isArray(result.changed) && result.changed.length > 0
+          ? `Atualizado: ${result.changed.join(", ")}.`
+          : "Nenhuma alteração detectada nas credenciais.";
+      showToast("Credenciais protegidas!", msg, "success");
+    } catch (err) {
+      showToast("Não foi possível atualizar credenciais", err.message, "error");
+    } finally {
+      if (dom.btnSaveCredentials) dom.btnSaveCredentials.disabled = false;
     }
   }
 
@@ -2194,14 +2505,32 @@
       el?.addEventListener("input", updateStoreLivePreview);
     });
 
-    dom.btnToggleTokenVis?.addEventListener("click", () => {
-      if (!dom.cfgMpAccessToken) return;
-      const isPass = dom.cfgMpAccessToken.type === "password";
-      dom.cfgMpAccessToken.type = isPass ? "text" : "password";
-      dom.btnToggleTokenVis.textContent = isPass ? "Ocultar" : "Mostrar";
+    dom.lojaSettingsForm?.addEventListener("submit", handleSaveLojaSettings);
+    dom.lojaCredentialsForm?.addEventListener("submit", handleSaveCredentials);
+
+    // Caixa / Fechamento de Turno
+    dom.btnRefreshCaixa?.addEventListener("click", loadCaixaData);
+    dom.caixaDinheiroInformado?.addEventListener("input", updateCaixaDiffPreview);
+    dom.caixaCartaoInformado?.addEventListener("input", updateCaixaDiffPreview);
+    dom.closeShiftForm?.addEventListener("submit", handleCloseShift);
+    dom.caixaHistoryList?.addEventListener("click", (e) => {
+      const printBtn = e.target.closest("[data-print-shift]");
+      if (printBtn) {
+        printThermalShiftReceipt(printBtn.getAttribute("data-print-shift"));
+      }
     });
 
-    dom.lojaSettingsForm?.addEventListener("submit", handleSaveLojaSettings);
+    // Equipe & Funcionários
+    dom.memberPapel?.addEventListener("change", () => {
+      const isGerente = dom.memberPapel.value === "gerente";
+      if (dom.memberPodeEditarProdutos) {
+        dom.memberPodeEditarProdutos.checked = isGerente;
+        dom.memberPodeEditarProdutos.disabled = isGerente;
+      }
+    });
+    dom.createMemberForm?.addEventListener("submit", handleCreateMember);
+    dom.btnRefreshMembers?.addEventListener("click", loadStaffMembers);
+    dom.adminMembersList?.addEventListener("click", handleMemberListClick);
   }
 
   // --------------------------------------------------------------------------
@@ -2209,21 +2538,29 @@
   // --------------------------------------------------------------------------
 
   function switchAdminTab(target) {
-    activeAdminTab = target;
+    const allowed = getAllowedTabsForRole();
+    const safeTarget = allowed.includes(target) ? target : allowed[0] || "pedidos";
+    activeAdminTab = safeTarget;
     document.querySelectorAll(".admin-tab-btn").forEach((b) => {
-      b.classList.toggle("active", b.getAttribute("data-tab") === target);
+      b.classList.toggle("active", b.getAttribute("data-tab") === safeTarget);
     });
-    document.getElementById("tabDashboard")?.classList.toggle("hidden", target !== "dashboard");
-    document.getElementById("tabProdutos")?.classList.toggle("hidden", target !== "produtos");
-    document.getElementById("tabCategorias")?.classList.toggle("hidden", target !== "categorias");
-    document.getElementById("tabPedidos")?.classList.toggle("hidden", target !== "pedidos");
-    document.getElementById("tabBairros")?.classList.toggle("hidden", target !== "bairros");
-    document.getElementById("tabCupons")?.classList.toggle("hidden", target !== "cupons");
-    document.getElementById("tabRecompra")?.classList.toggle("hidden", target !== "recompra");
-    document.getElementById("tabLojaConfig")?.classList.toggle("hidden", target !== "lojaConfig");
-    document.getElementById("tabAssinatura")?.classList.toggle("hidden", target !== "assinatura");
-    if (target === "dashboard") {
+    document.getElementById("tabDashboard")?.classList.toggle("hidden", safeTarget !== "dashboard");
+    document.getElementById("tabProdutos")?.classList.toggle("hidden", safeTarget !== "produtos");
+    document.getElementById("tabCategorias")?.classList.toggle("hidden", safeTarget !== "categorias");
+    document.getElementById("tabPedidos")?.classList.toggle("hidden", safeTarget !== "pedidos");
+    document.getElementById("tabCaixa")?.classList.toggle("hidden", safeTarget !== "caixa");
+    document.getElementById("tabBairros")?.classList.toggle("hidden", safeTarget !== "bairros");
+    document.getElementById("tabCupons")?.classList.toggle("hidden", safeTarget !== "cupons");
+    document.getElementById("tabRecompra")?.classList.toggle("hidden", safeTarget !== "recompra");
+    document.getElementById("tabEquipe")?.classList.toggle("hidden", safeTarget !== "equipe");
+    document.getElementById("tabLojaConfig")?.classList.toggle("hidden", safeTarget !== "lojaConfig");
+    document.getElementById("tabAssinatura")?.classList.toggle("hidden", safeTarget !== "assinatura");
+    if (safeTarget === "dashboard") {
       renderDashboard();
+    } else if (safeTarget === "caixa") {
+      loadCaixaData();
+    } else if (safeTarget === "equipe" && isStoreOwner()) {
+      loadStaffMembers();
     }
   }
 
@@ -2300,8 +2637,9 @@
 
     if (dom.cfgMpPublicKey) dom.cfgMpPublicKey.disabled = !canMpOnline;
     if (dom.cfgMpAccessToken) dom.cfgMpAccessToken.disabled = !canMpOnline;
+    if (dom.chkClearMpToken) dom.chkClearMpToken.disabled = !canMpOnline;
     if (dom.cfgMpWebhookSecret) dom.cfgMpWebhookSecret.disabled = !canMpOnline;
-    if (dom.btnToggleTokenVis) dom.btnToggleTokenVis.disabled = !canMpOnline;
+    if (dom.chkClearMpWebhook) dom.chkClearMpWebhook.disabled = !canMpOnline;
     if (dom.mpPlanHint) {
       dom.mpPlanHint.textContent = canMpOnline
         ? "Usada no navegador para carregar o Checkout Bricks da sua loja."
@@ -2318,7 +2656,17 @@
     const canCoupons = !activePlan || activePlan.permite_cupons === true;
     const canBairros = activePlan ? activePlan.permite_taxa_bairros === true : hasProOrEnterprisePlan();
     const canRecompra = !activePlan || activePlan.permite_recompra_notif === true;
+    const canFuncionarios = activePlan
+      ? activePlan.permite_funcionarios !== undefined
+        ? activePlan.permite_funcionarios === true
+        : hasProOrEnterprisePlan()
+      : hasProOrEnterprisePlan();
     const canAdvDash = hasProOrEnterprisePlan();
+
+    if (dom.caixaLockedBox) dom.caixaLockedBox.classList.toggle("hidden", canFuncionarios);
+    if (dom.caixaContentWrap) dom.caixaContentWrap.classList.toggle("hidden", !canFuncionarios);
+    if (dom.equipeLockedBox) dom.equipeLockedBox.classList.toggle("hidden", canFuncionarios);
+    if (dom.equipeContentWrap) dom.equipeContentWrap.classList.toggle("hidden", !canFuncionarios);
 
     dom.btnTabDashboard?.classList.toggle("is-first-tab", canAdvDash);
     dom.dashAdvancedLockedBox?.classList.toggle("hidden", canAdvDash);
@@ -3504,12 +3852,13 @@
         .update({ modo_taxa_entrega: nextMode })
         .eq("id", currentLoja.id)
         .eq("owner_id", currentSession.user.id)
-        .select("*")
+        .select(LOJA_SAFE_COLUMNS)
         .single();
 
       if (error) throw error;
-      currentLoja = data;
-      ownerLojas = ownerLojas.map((l) => (l.id === data.id ? data : l));
+      const merged = mergeLojaPreservingMeta(data, currentLoja);
+      currentLoja = merged;
+      ownerLojas = ownerLojas.map((l) => (l.id === merged.id ? merged : l));
       showToast(
         "Modo de entrega atualizado!",
         nextMode === "bairros" ? "Vitrine agora cobra de acordo com o bairro." : "Vitrine usando taxa fixa única.",
@@ -3568,11 +3917,12 @@
             .update({ modo_taxa_entrega: "bairros" })
             .eq("id", currentLoja.id)
             .eq("owner_id", currentSession.user.id)
-            .select("*")
+            .select(LOJA_SAFE_COLUMNS)
             .single();
           if (!modeErr && updatedLoja) {
-            currentLoja = updatedLoja;
-            ownerLojas = ownerLojas.map((l) => (l.id === updatedLoja.id ? updatedLoja : l));
+            const merged = mergeLojaPreservingMeta(updatedLoja, currentLoja);
+            currentLoja = merged;
+            ownerLojas = ownerLojas.map((l) => (l.id === merged.id ? merged : l));
             if (dom.cfgModoTaxaEntrega) dom.cfgModoTaxaEntrega.value = "bairros";
             showToast(
               "Bairro adicionado!",
@@ -3778,6 +4128,528 @@
     win.document.close();
   }
 
+  // --------------------------------------------------------------------------
+  // CAIXA / FECHAMENTO DE TURNO (PRO & ENTERPRISE)
+  // --------------------------------------------------------------------------
+
+  function roundMoneyClient(val) {
+    return Math.round((Number(val || 0) + Number.EPSILON) * 100) / 100;
+  }
+
+  function getSaoPauloStartOfTodayIso() {
+    const today = getTodaySaoPauloIsoClient();
+    return `${today}T00:00:00-03:00`;
+  }
+
+  function computeCurrentShiftSummary() {
+    const validOrders = caixaOrders.filter((o) => o.status !== "cancelado");
+    const canceledOrders = caixaOrders.filter((o) => o.status === "cancelado");
+
+    const sumBy = (arr, fn) => roundMoneyClient(arr.reduce((acc, o) => acc + Number(fn(o) || 0), 0));
+    const dinheiro = sumBy(
+      validOrders.filter((o) => o.forma_pagamento === "dinheiro_entrega"),
+      (o) => o.total
+    );
+    const cartao = sumBy(
+      validOrders.filter((o) => o.forma_pagamento === "cartao_entrega"),
+      (o) => o.total
+    );
+    const mp = sumBy(
+      validOrders.filter((o) => o.forma_pagamento === "mp_online"),
+      (o) => o.total
+    );
+    const taxas = sumBy(validOrders, (o) => o.taxa_entrega);
+    const total = sumBy(validOrders, (o) => o.total);
+
+    return {
+      qtdPedidos: validOrders.length,
+      qtdCancelados: canceledOrders.length,
+      dinheiro,
+      cartao,
+      mp,
+      taxas,
+      total
+    };
+  }
+
+  function updateCaixaDiffPreview() {
+    const summary = computeCurrentShiftSummary();
+
+    const applyDiff = (el, inputEl, expected) => {
+      if (!el) return;
+      const raw = String(inputEl?.value ?? "").trim();
+      if (raw === "") {
+        el.textContent = "Aguardando contagem";
+        el.className = "caixa-diff-badge";
+        return;
+      }
+      const val = Number(raw);
+      if (!Number.isFinite(val) || val < 0) {
+        el.textContent = "Valor inválido";
+        el.className = "caixa-diff-badge is-negative";
+        return;
+      }
+      const diff = roundMoneyClient(val - expected);
+      if (Math.abs(diff) < 0.009) {
+        el.textContent = "✓ Confere exatamente com o sistema";
+        el.className = "caixa-diff-badge is-ok";
+      } else if (diff < 0) {
+        el.textContent = `⚠ Falta de ${formatBRL(Math.abs(diff))}`;
+        el.className = "caixa-diff-badge is-negative";
+      } else {
+        el.textContent = `▲ Sobra de ${formatBRL(diff)}`;
+        el.className = "caixa-diff-badge is-positive";
+      }
+    };
+
+    applyDiff(dom.caixaDiffDinheiro, dom.caixaDinheiroInformado, summary.dinheiro);
+    applyDiff(dom.caixaDiffCartao, dom.caixaCartaoInformado, summary.cartao);
+  }
+
+  function renderCaixaTab() {
+    const summary = computeCurrentShiftSummary();
+    if (dom.caixaShiftSinceLabel) {
+      dom.caixaShiftSinceLabel.textContent = caixaShiftStartIso
+        ? new Date(caixaShiftStartIso).toLocaleString("pt-BR")
+        : "Hoje 00:00";
+    }
+    if (dom.caixaOperatorLabel) {
+      dom.caixaOperatorLabel.textContent = getCurrentOperatorName();
+    }
+    if (dom.caixaSysDinheiro) dom.caixaSysDinheiro.textContent = formatBRL(summary.dinheiro);
+    if (dom.caixaSysCartao) dom.caixaSysCartao.textContent = formatBRL(summary.cartao);
+    if (dom.caixaSysMp) dom.caixaSysMp.textContent = formatBRL(summary.mp);
+    if (dom.caixaSysTaxas) dom.caixaSysTaxas.textContent = formatBRL(summary.taxas);
+    if (dom.caixaSysTotal) dom.caixaSysTotal.textContent = formatBRL(summary.total);
+    if (dom.caixaSysQtd) dom.caixaSysQtd.textContent = `${summary.qtdPedidos} / ${summary.qtdCancelados}`;
+
+    updateCaixaDiffPreview();
+
+    if (dom.caixaHistorySubtitle) {
+      dom.caixaHistorySubtitle.textContent = isStoreOwner()
+        ? "Histórico completo de turnos fechados (registros imutáveis)."
+        : "Turnos fechados hoje.";
+    }
+
+    if (!dom.caixaHistoryList) return;
+    if (caixaHistory.length === 0) {
+      dom.caixaHistoryList.innerHTML = `<p class="results-subtitle">Nenhum turno fechado ainda.</p>`;
+      return;
+    }
+
+    dom.caixaHistoryList.innerHTML = caixaHistory
+      .map((f) => {
+        const difDin = Number(f.diferenca_dinheiro || 0);
+        const difCard = Number(f.diferenca_cartao || 0);
+        const badgeCls =
+          Math.abs(difDin) < 0.01 && Math.abs(difCard) < 0.01 ? "badge-pago" : "badge-pendente";
+        const badgeTxt =
+          Math.abs(difDin) < 0.01 && Math.abs(difCard) < 0.01 ? "Caixa OK" : "Com diferença";
+
+        return `
+          <div class="caixa-shift-card">
+            <div class="caixa-shift-head">
+              <div>
+                <strong>${escapeHTML(f.operador_nome)}</strong>
+                <div class="caixa-shift-meta">
+                  ${escapeHTML(new Date(f.aberto_em).toLocaleString("pt-BR"))} → ${escapeHTML(new Date(f.fechado_em).toLocaleString("pt-BR"))}
+                </div>
+              </div>
+              <span class="badge ${badgeCls}">${badgeTxt}</span>
+            </div>
+            <div class="caixa-shift-meta">
+              Pedidos: <strong>${Number(f.qtd_pedidos || 0)}</strong> (canc.: ${Number(f.qtd_cancelados || 0)}) •
+              Total sistema: <strong>${formatBRL(f.total_sistema)}</strong> •
+              Dinheiro: ${formatBRL(f.dinheiro_informado)} (dif. ${formatBRL(difDin)}) •
+              Maquininha: ${formatBRL(f.cartao_informado)} (dif. ${formatBRL(difCard)}) •
+              MP Online: ${formatBRL(f.total_mp_online_sistema)}
+            </div>
+            ${f.observacoes ? `<div class="caixa-shift-meta"><strong>Obs.:</strong> ${escapeHTML(f.observacoes)}</div>` : ""}
+            <div>
+              <button type="button" class="btn btn-outline btn-sm" data-print-shift="${escapeHTML(f.id)}">🖨️ Imprimir Fechamento 80mm</button>
+            </div>
+          </div>`;
+      })
+      .join("");
+  }
+
+  async function loadCaixaData() {
+    const client = window.supabaseClient;
+    if (!client || !currentLoja) return;
+
+    const activePlan = getActivePlanInfo();
+    const canFunc = activePlan
+      ? activePlan.permite_funcionarios !== undefined
+        ? activePlan.permite_funcionarios === true
+        : hasProOrEnterprisePlan()
+      : hasProOrEnterprisePlan();
+    if (!canFunc) return;
+
+    try {
+      const limit = isStoreOwner() ? 50 : 20;
+      const histRes = await client
+        .from("fechamentos_caixa")
+        .select("*")
+        .eq("loja_id", currentLoja.id)
+        .order("fechado_em", { ascending: false })
+        .limit(limit);
+
+      if (histRes.error) {
+        if (/fechamentos_caixa|PGRST205|42P01|does not exist/i.test(histRes.error.message || "")) {
+          caixaHistory = [];
+          caixaShiftStartIso = getSaoPauloStartOfTodayIso();
+          caixaOrders = [];
+          renderCaixaTab();
+          return;
+        }
+        throw histRes.error;
+      }
+
+      caixaHistory = Array.isArray(histRes.data) ? histRes.data : [];
+      caixaShiftStartIso = caixaHistory[0]?.fechado_em || getSaoPauloStartOfTodayIso();
+
+      const ordRes = await client
+        .from("pedidos")
+        .select("id,status,forma_pagamento,total,taxa_entrega,created_at")
+        .eq("loja_id", currentLoja.id)
+        .gt("created_at", caixaShiftStartIso)
+        .order("created_at", { ascending: false })
+        .limit(500);
+
+      caixaOrders = !ordRes.error && Array.isArray(ordRes.data) ? ordRes.data : [];
+      renderCaixaTab();
+    } catch (err) {
+      showToast("Erro ao carregar caixa", err.message, "error");
+    }
+  }
+
+  async function handleCloseShift(e) {
+    e.preventDefault();
+    const client = window.supabaseClient;
+    if (!client || !currentLoja || !currentSession?.user) return;
+
+    const rawDin = String(dom.caixaDinheiroInformado?.value ?? "").trim();
+    const rawCard = String(dom.caixaCartaoInformado?.value ?? "").trim();
+    if (rawDin === "" || rawCard === "") {
+      showToast("Informe os valores", "Preencha o dinheiro na gaveta e o total da maquininha.", "warning");
+      return;
+    }
+
+    const dinheiroInformado = Math.max(0, roundMoneyClient(Number(rawDin)));
+    const cartaoInformado = Math.max(0, roundMoneyClient(Number(rawCard)));
+    const obs = String(dom.caixaObservacoes?.value || "").trim().slice(0, 500);
+    const summary = computeCurrentShiftSummary();
+
+    const ok = await showConfirm({
+      title: "Fechar turno e registrar caixa?",
+      message: `Total sistema: ${formatBRL(summary.total)} • Dinheiro contado: ${formatBRL(dinheiroInformado)} • Maquininha: ${formatBRL(cartaoInformado)}. Este registro é imutável.`,
+      confirmText: "Fechar Turno"
+    });
+    if (!ok) return;
+
+    if (dom.btnCloseShift) dom.btnCloseShift.disabled = true;
+    try {
+      const insertPayload = {
+        loja_id: currentLoja.id,
+        operador_user_id: currentSession.user.id,
+        operador_nome: getCurrentOperatorName(),
+        aberto_em: caixaShiftStartIso || getSaoPauloStartOfTodayIso(),
+        qtd_pedidos: summary.qtdPedidos,
+        qtd_cancelados: summary.qtdCancelados,
+        total_dinheiro_sistema: summary.dinheiro,
+        total_cartao_entrega_sistema: summary.cartao,
+        total_mp_online_sistema: summary.mp,
+        total_taxas_entrega: summary.taxas,
+        total_sistema: summary.total,
+        dinheiro_informado: dinheiroInformado,
+        cartao_informado: cartaoInformado,
+        diferenca_dinheiro: roundMoneyClient(dinheiroInformado - summary.dinheiro),
+        diferenca_cartao: roundMoneyClient(cartaoInformado - summary.cartao),
+        observacoes: obs
+      };
+
+      const { data: inserted, error } = await client
+        .from("fechamentos_caixa")
+        .insert(insertPayload)
+        .select("*")
+        .single();
+      if (error) throw error;
+
+      // Notifica dono via ntfy (se Enterprise e com topico configurado)
+      if (inserted?.id) {
+        callStoreSecurityApi({
+          action: "notify_shift_closed",
+          fechamentoId: inserted.id
+        }).catch(() => {});
+      }
+
+      if (dom.closeShiftForm) dom.closeShiftForm.reset();
+      await loadCaixaData();
+      showToast("Turno fechado!", "Fechamento de caixa registrado com sucesso.", "success");
+    } catch (err) {
+      showToast("Erro ao fechar turno", err.message, "error");
+    } finally {
+      if (dom.btnCloseShift) dom.btnCloseShift.disabled = false;
+    }
+  }
+
+  function printThermalShiftReceipt(shiftId) {
+    const f = caixaHistory.find((item) => item.id === shiftId);
+    if (!f || !currentLoja) {
+      showToast("Fechamento não encontrado", "Atualize a aba Caixa / Turno.", "warning");
+      return;
+    }
+    const win = window.open("", "_blank", "width=380,height=640");
+    if (!win) {
+      showToast("Pop-up bloqueado", "Autorize pop-ups para imprimir o fechamento 80mm.", "warning");
+      return;
+    }
+
+    const html = `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>Fechamento de Turno</title>
+  <style>
+    @page { size: 80mm auto; margin: 0; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: "Courier New", Courier, monospace; width: 76mm; margin: 0 auto; padding: 6px; color: #000; font-size: 12px; line-height: 1.35; }
+    .center { text-align: center; }
+    .sep { border-top: 1px dashed #000; margin: 7px 0; }
+    .box { border: 1px solid #000; padding: 5px; margin: 6px 0; font-weight: bold; text-align: center; }
+    .tot-row { display: flex; justify-content: space-between; margin: 2px 0; }
+    .big { font-size: 14px; font-weight: bold; }
+    .no-print { margin-top: 12px; text-align: center; }
+    @media print { .no-print { display: none; } }
+  </style>
+</head>
+<body>
+  <div class="center">
+    <div class="big">${escapeHTML(currentLoja.nome)}</div>
+    <div>FECHAMENTO DE TURNO</div>
+  </div>
+  <div class="sep"></div>
+  <div><strong>Operador:</strong> ${escapeHTML(f.operador_nome)}</div>
+  <div><strong>Inicio:</strong> ${escapeHTML(new Date(f.aberto_em).toLocaleString("pt-BR"))}</div>
+  <div><strong>Fech.:</strong> ${escapeHTML(new Date(f.fechado_em).toLocaleString("pt-BR"))}</div>
+  <div class="sep"></div>
+  <div class="tot-row"><span>Pedidos validos:</span><span>${Number(f.qtd_pedidos || 0)}</span></div>
+  <div class="tot-row"><span>Cancelados:</span><span>${Number(f.qtd_cancelados || 0)}</span></div>
+  <div class="tot-row"><span>Dinheiro (sist.):</span><span>${escapeHTML(formatBRL(f.total_dinheiro_sistema))}</span></div>
+  <div class="tot-row"><span>Maquininha (sist.):</span><span>${escapeHTML(formatBRL(f.total_cartao_entrega_sistema))}</span></div>
+  <div class="tot-row"><span>MP Online:</span><span>${escapeHTML(formatBRL(f.total_mp_online_sistema))}</span></div>
+  <div class="tot-row"><span>Taxas Motoboy:</span><span>${escapeHTML(formatBRL(f.total_taxas_entrega))}</span></div>
+  <div class="tot-row big" style="margin-top:4px;"><span>TOTAL SIST.:</span><span>${escapeHTML(formatBRL(f.total_sistema))}</span></div>
+  <div class="sep"></div>
+  <div class="tot-row"><span>Dinheiro contado:</span><span>${escapeHTML(formatBRL(f.dinheiro_informado))}</span></div>
+  <div class="tot-row"><span>Diferenca din.:</span><span>${escapeHTML(formatBRL(f.diferenca_dinheiro))}</span></div>
+  <div class="tot-row"><span>Maquininha cont.:</span><span>${escapeHTML(formatBRL(f.cartao_informado))}</span></div>
+  <div class="tot-row"><span>Diferenca maq.:</span><span>${escapeHTML(formatBRL(f.diferenca_cartao))}</span></div>
+  ${f.observacoes ? `<div class="sep"></div><div><strong>OBS:</strong> ${escapeHTML(f.observacoes)}</div>` : ""}
+  <div class="box" style="margin-top:10px;">Assinatura: ______________________</div>
+  <div class="no-print">
+    <button type="button" onclick="window.print()" style="padding:8px 14px;font-weight:bold;cursor:pointer;">Imprimir</button>
+  </div>
+  <script>setTimeout(function(){ window.focus(); window.print(); }, 250);</script>
+</body>
+</html>`;
+
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+  }
+
+  // --------------------------------------------------------------------------
+  // EQUIPE & FUNCIONÁRIOS (PRO & ENTERPRISE — APENAS DONO)
+  // --------------------------------------------------------------------------
+
+  async function loadStaffMembers() {
+    if (!currentLoja || !isStoreOwner()) return;
+    const activePlan = getActivePlanInfo();
+    const canFunc = activePlan
+      ? activePlan.permite_funcionarios !== undefined
+        ? activePlan.permite_funcionarios === true
+        : hasProOrEnterprisePlan()
+      : hasProOrEnterprisePlan();
+    if (!canFunc) return;
+
+    try {
+      const res = await callStoreSecurityApi({ action: "list_members" });
+      storeMembers = Array.isArray(res.members) ? res.members : [];
+      renderStaffMembers();
+    } catch (err) {
+      if (dom.adminMembersList) {
+        dom.adminMembersList.innerHTML = `<p class="results-subtitle">${escapeHTML(err.message)}</p>`;
+      }
+    }
+  }
+
+  function renderStaffMembers() {
+    if (dom.adminMembersCount) dom.adminMembersCount.textContent = String(storeMembers.length);
+    if (!dom.adminMembersList) return;
+
+    if (storeMembers.length === 0) {
+      dom.adminMembersList.innerHTML = `<p class="results-subtitle">Nenhum funcionário cadastrado ainda.</p>`;
+      return;
+    }
+
+    dom.adminMembersList.innerHTML = storeMembers
+      .map((m) => {
+        const isGerente = m.papel === "gerente";
+        const permTxt = isGerente
+          ? "Gerente (Pedidos + Caixa + Produtos/Categorias)"
+          : m.pode_editar_produtos
+            ? "Operador + Editar Produtos/Estoque"
+            : "Operador (Pedidos + Caixa/Turno)";
+        return `
+          <div class="member-card">
+            <div class="member-card-head">
+              <div>
+                <strong>${escapeHTML(m.nome)}</strong>
+                <div class="member-card-meta">${escapeHTML(m.email)}</div>
+                <div class="member-card-meta">${escapeHTML(permTxt)}</div>
+              </div>
+              <span class="badge ${m.ativo ? "badge-pago" : "badge-cancelado"}">${m.ativo ? "Ativo" : "Desativado"}</span>
+            </div>
+            <div class="member-card-actions">
+              <button type="button" class="btn btn-outline btn-sm" data-member-toggle="${escapeHTML(m.id)}" data-member-active="${m.ativo ? "1" : "0"}">
+                ${m.ativo ? "Desativar" : "Reativar"}
+              </button>
+              <button type="button" class="btn btn-outline btn-sm" data-member-role="${escapeHTML(m.id)}" data-member-cur-role="${escapeHTML(m.papel)}">
+                ${isGerente ? "Tornar Operador" : "Tornar Gerente"}
+              </button>
+              <button type="button" class="btn btn-outline btn-sm" data-member-reset="${escapeHTML(m.id)}">
+                Redefinir Senha
+              </button>
+              <button type="button" class="btn btn-danger btn-sm" data-member-remove="${escapeHTML(m.id)}">
+                Remover
+              </button>
+            </div>
+          </div>`;
+      })
+      .join("");
+  }
+
+  async function handleCreateMember(e) {
+    e.preventDefault();
+    if (!currentLoja || !isStoreOwner()) return;
+
+    if (dom.btnCreateMember) dom.btnCreateMember.disabled = true;
+    try {
+      const res = await callStoreSecurityApi({
+        action: "create_member",
+        nome: String(dom.memberNome?.value || "").trim(),
+        email: String(dom.memberEmail?.value || "").trim().toLowerCase(),
+        password: String(dom.memberPassword?.value || ""),
+        papel: dom.memberPapel?.value === "gerente" ? "gerente" : "operador",
+        pode_editar_produtos: Boolean(dom.memberPodeEditarProdutos?.checked)
+      });
+
+      dom.createMemberForm?.reset();
+      if (dom.memberPodeEditarProdutos) dom.memberPodeEditarProdutos.disabled = false;
+      await loadStaffMembers();
+      showToast(
+        res.existingAccountLinked ? "Conta existente vinculada!" : "Funcionário cadastrado!",
+        res.existingAccountLinked
+          ? "Este e-mail já possuía conta e a senha atual dele foi mantida."
+          : "O funcionário já pode entrar em /admin com e-mail e senha.",
+        "success",
+        6000
+      );
+    } catch (err) {
+      showToast("Erro ao cadastrar funcionário", err.message, "error");
+    } finally {
+      if (dom.btnCreateMember) dom.btnCreateMember.disabled = false;
+    }
+  }
+
+  async function handleMemberListClick(e) {
+    const toggleBtn = e.target.closest("[data-member-toggle]");
+    if (toggleBtn) {
+      const memberId = toggleBtn.getAttribute("data-member-toggle");
+      const currentlyActive = toggleBtn.getAttribute("data-member-active") === "1";
+      try {
+        await callStoreSecurityApi({
+          action: "update_member",
+          memberId,
+          ativo: !currentlyActive
+        });
+        await loadStaffMembers();
+        showToast(
+          currentlyActive ? "Funcionário desativado" : "Funcionário reativado",
+          "",
+          currentlyActive ? "warning" : "success"
+        );
+      } catch (err) {
+        showToast("Erro ao atualizar status", err.message, "error");
+      }
+      return;
+    }
+
+    const roleBtn = e.target.closest("[data-member-role]");
+    if (roleBtn) {
+      const memberId = roleBtn.getAttribute("data-member-role");
+      const curRole = roleBtn.getAttribute("data-member-cur-role");
+      const nextRole = curRole === "gerente" ? "operador" : "gerente";
+      try {
+        await callStoreSecurityApi({
+          action: "update_member",
+          memberId,
+          papel: nextRole,
+          pode_editar_produtos: nextRole === "gerente"
+        });
+        await loadStaffMembers();
+        showToast("Função atualizada", `Novo papel: ${nextRole === "gerente" ? "Gerente" : "Operador"}.`, "success");
+      } catch (err) {
+        showToast("Erro ao alterar função", err.message, "error");
+      }
+      return;
+    }
+
+    const resetBtn = e.target.closest("[data-member-reset]");
+    if (resetBtn) {
+      const memberId = resetBtn.getAttribute("data-member-reset");
+      const newPassword = await showPrompt({
+        title: "Redefinir senha do funcionário",
+        message: "Digite a nova senha (mínimo 6 caracteres):",
+        placeholder: "Nova senha",
+        confirmText: "Redefinir",
+        inputType: "password"
+      });
+      if (!newPassword) return;
+      try {
+        await callStoreSecurityApi({
+          action: "reset_member_password",
+          memberId,
+          newPassword
+        });
+        showToast("Senha redefinida!", "Passe a nova senha ao funcionário.", "success");
+      } catch (err) {
+        showToast("Erro ao redefinir senha", err.message, "error");
+      }
+      return;
+    }
+
+    const removeBtn = e.target.closest("[data-member-remove]");
+    if (removeBtn) {
+      const memberId = removeBtn.getAttribute("data-member-remove");
+      const ok = await showConfirm({
+        title: "Remover funcionário",
+        message: "O acesso deste funcionário à loja será removido imediatamente.",
+        confirmText: "Remover",
+        danger: true
+      });
+      if (!ok) return;
+      try {
+        await callStoreSecurityApi({ action: "remove_member", memberId });
+        await loadStaffMembers();
+        showToast("Funcionário removido", "", "success");
+      } catch (err) {
+        showToast("Erro ao remover", err.message, "error");
+      }
+    }
+  }
+
   function renderSubscriptionBannerAndPlans() {
     if (!currentLoja) return;
     const unlocked = isStoreSubscriptionUnlocked();
@@ -3788,6 +4660,10 @@
     const isExpired = Boolean(validUntil && validUntil < today);
 
     if (dom.subscriptionAlertBanner && dom.subscriptionAlertText && dom.btnGoToPlansTab) {
+      if (!isStoreOwner()) {
+        dom.subscriptionAlertBanner.classList.add("hidden");
+        return;
+      }
       dom.subscriptionAlertBanner.classList.remove("hidden", "is-warning", "is-danger", "is-active");
       if (!currentLoja.ativo && currentLoja.status_assinatura === "suspensa") {
         dom.subscriptionAlertBanner.classList.add("is-danger");
